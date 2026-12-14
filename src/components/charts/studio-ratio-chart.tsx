@@ -12,12 +12,18 @@ export interface StudioRatioChartProps {
 export function StudioRatioChart({ data, isLoading = false }: StudioRatioChartProps) {
   const { studio1, studio2, totalSessions, pct1, pct2 } = useMemo(() => {
     const s1 = data.find(
-      (item) => item.studio.includes('1') || item.studio === 'Studio 1'
-    ) || { studio: 'Studio 1', totalSesi: 0, persentase: 0 };
+      (item) =>
+        item.studio.toLowerCase().includes('indoor') ||
+        item.studio.includes('1') ||
+        item.studio === 'Studio 1'
+    ) || { studio: 'Indoor', totalSesi: 0, persentase: 0 };
 
     const s2 = data.find(
-      (item) => item.studio.includes('2') || item.studio === 'Studio 2'
-    ) || { studio: 'Studio 2', totalSesi: 0, persentase: 0 };
+      (item) =>
+        item.studio.toLowerCase().includes('outdoor') ||
+        item.studio.includes('2') ||
+        item.studio === 'Studio 2'
+    ) || { studio: 'Outdoor', totalSesi: 0, persentase: 0 };
 
     const total = s1.totalSesi + s2.totalSesi;
     const p1 = total > 0 ? Math.round((s1.totalSesi / total) * 100) : 50;
@@ -45,7 +51,7 @@ export function StudioRatioChart({ data, isLoading = false }: StudioRatioChartPr
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-blue-600" />
             <h3 className="text-base sm:text-lg font-semibold text-neutral-900 tracking-tight">
-              Rasio Utilisasi Studio
+              Rasio Sesi Indoor vs Outdoor
             </h3>
           </div>
           <div className="w-8 h-8 rounded-full bg-neutral-100 flex items-center justify-center text-neutral-600">
@@ -53,7 +59,7 @@ export function StudioRatioChart({ data, isLoading = false }: StudioRatioChartPr
           </div>
         </div>
         <p className="text-xs text-neutral-500 mb-4">
-          Perbandingan proporsi pemakaian Studio 1 vs Studio 2
+          Perbandingan proporsi sesi Indoor (Studio) vs Outdoor
         </p>
       </div>
 
@@ -138,12 +144,12 @@ export function StudioRatioChart({ data, isLoading = false }: StudioRatioChartPr
 
             {/* Pill Legend Kontrol Lebar Penuh (Anti-Offside & Anti-Word Wrap) */}
             <div className="space-y-2 w-full">
-              {/* Studio 1 Pill */}
+              {/* Indoor Pill */}
               <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-blue-50/80 border border-blue-200/70 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="w-2.5 h-2.5 rounded-full bg-blue-600 shrink-0" />
-                  <span className="font-semibold text-blue-900 whitespace-nowrap">Studio 1</span>
-                  <span className="text-blue-600/80 text-[11px] whitespace-nowrap">(Reguler)</span>
+                  <span className="font-semibold text-blue-900 whitespace-nowrap">Indoor</span>
+                  <span className="text-blue-600/80 text-[11px] whitespace-nowrap">(Studio)</span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0 font-mono">
                   <span className="font-semibold text-blue-900 whitespace-nowrap">{studio1.totalSesi} sesi</span>
@@ -153,12 +159,12 @@ export function StudioRatioChart({ data, isLoading = false }: StudioRatioChartPr
                 </div>
               </div>
 
-              {/* Studio 2 Pill */}
+              {/* Outdoor Pill */}
               <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/70 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0" />
-                  <span className="font-semibold text-emerald-900 whitespace-nowrap">Studio 2</span>
-                  <span className="text-emerald-600/80 text-[11px] whitespace-nowrap">(Self-Photo)</span>
+                  <span className="font-semibold text-emerald-900 whitespace-nowrap">Outdoor</span>
+                  <span className="text-emerald-600/80 text-[11px] whitespace-nowrap">(Luar Ruang)</span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0 font-mono">
                   <span className="font-semibold text-emerald-900 whitespace-nowrap">{studio2.totalSesi} sesi</span>
@@ -174,9 +180,9 @@ export function StudioRatioChart({ data, isLoading = false }: StudioRatioChartPr
 
       {/* Footer Kartu */}
       <div className="mt-5 pt-3 border-t border-neutral-100/80 flex items-center justify-between text-[11px] text-neutral-400">
-        <span>Kapasitas: 2 Ruangan Studio Aktif</span>
+        <span>Kapasitas: 2 Fotografer (Indoor &amp; Outdoor)</span>
         <span className="font-medium text-neutral-600">
-          Studio 1: {pct1}% · Studio 2: {pct2}%
+          Indoor: {pct1}% · Outdoor: {pct2}%
         </span>
       </div>
     </div>

@@ -16,7 +16,9 @@ import { useNavigation } from '@/context/navigation-context';
 import type {
   BookingFilterParams,
   BookingListItem,
+  BookingStatus,
   KpiSummary,
+  PaymentStatus,
   StudioRatioStat,
   TopPackageStat,
 } from '@/types/booking';
@@ -217,40 +219,63 @@ export default function HomePage() {
     }
   };
 
-  // Menandai sesi foto telah selesai (status_booking = 'selesai')
-  const handleCompleteSession = async (idBooking: number) => {
+  // Pembaruan status pembayaran dan/atau status sesi foto via dropdown tabel
+  const handleUpdateStatus = async (
+    idBooking: number,
+    updates: { statusPembayaran?: PaymentStatus; statusBooking?: BookingStatus }
+  ) => {
     const previousBookings = [...bookings];
+    const previousKpi = { ...kpi };
 
+    // Optimistic UI update
     setBookings((prev) =>
-      prev.map((item) =>
-        item.idBooking === idBooking
-          ? { ...item, statusBooking: 'selesai' }
-          : item
-      )
+      prev.map((item) => {
+        if (item.idBooking !== idBooking) return item;
+        const nextPayment = updates.statusPembayaran ?? item.statusPembayaran;
+        let nextBooking = updates.statusBooking ?? item.statusBooking;
+        if (nextPayment === 'lunas' && nextBooking === 'menunggu_dp') {
+          nextBooking = 'terkonfirmasi';
+        }
+        return {
+          ...item,
+          statusPembayaran: nextPayment,
+          statusBooking: nextBooking,
+        };
+      })
     );
 
     try {
-      const response = await fetch(`/api/bookings/${idBooking}/complete`, {
+      const response = await fetch(`/api/bookings/${idBooking}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...(updates.statusPembayaran !== undefined
+            ? { status_pembayaran: updates.statusPembayaran }
+            : {}),
+          ...(updates.statusBooking !== undefined
+            ? { status_booking: updates.statusBooking }
+            : {}),
+        }),
       });
 
       const result = await response.json();
 
       if (!response.ok || !result.success) {
-        throw new Error(result.error || 'Gagal menandai sesi foto selesai.');
+        throw new Error(result.error || 'Gagal memperbarui status reservasi.');
       }
 
       setNotification({
         type: 'success',
-        message: `Sesi foto reservasi #${idBooking} telah berhasil diselesaikan.`,
+        message: `Status reservasi #${idBooking} berhasil diperbarui.`,
       });
+      handleRefresh();
     } catch (error: unknown) {
       setBookings(previousBookings);
+      setKpi(previousKpi);
       const errorMessage =
         error instanceof Error
           ? error.message
-          : 'Terjadi kendala saat menyelesaikan sesi foto.';
+          : 'Terjadi kendala saat memperbarui status reservasi.';
       setNotification({
         type: 'error',
         message: errorMessage,
@@ -323,8 +348,7 @@ export default function HomePage() {
           <OperationalTable
             bookings={bookings}
             isLoading={isLoadingBookings}
-            onSettlePayment={handleSettlePayment}
-            onCompleteSession={handleCompleteSession}
+            onUpdateStatus={handleUpdateStatus}
             onReschedule={handleReschedule}
             onCancel={handleCancel}
           />
@@ -346,8 +370,7 @@ export default function HomePage() {
           <OperationalTable
             bookings={bookings}
             isLoading={isLoadingBookings}
-            onSettlePayment={handleSettlePayment}
-            onCompleteSession={handleCompleteSession}
+            onUpdateStatus={handleUpdateStatus}
             onReschedule={handleReschedule}
             onCancel={handleCancel}
           />

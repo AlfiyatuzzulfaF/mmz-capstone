@@ -49,6 +49,13 @@ const FALLBACK_PACKAGES: Array<Omit<PaketLayananRow, 'status_aktif'> & { status_
     harga: 850000,
     status_aktif: 1,
   },
+  {
+    id_paket: 7,
+    nama_paket: 'Pas Foto',
+    durasi_menit: 15,
+    harga: 17000,
+    status_aktif: 1,
+  },
 ];
 
 /**

@@ -53,10 +53,10 @@ export const createBookingSchema = z.object({
     .positive({ message: 'Silakan pilih paket layanan foto yang valid' }),
 
   id_lokasi: z.coerce
-    .number({ message: 'Ruangan studio harus berupa angka' })
-    .int({ message: 'ID studio tidak valid' })
+    .number({ message: 'Lokasi pemotretan harus berupa angka' })
+    .int({ message: 'ID lokasi tidak valid' })
     .refine((val) => val === 1 || val === 2, {
-      message: 'Ruangan studio harus dipilih (Studio 1 atau Studio 2)',
+      message: 'Lokasi pemotretan harus dipilih (Indoor atau Outdoor)',
     }),
 
   tanggal_booking: z
@@ -138,6 +138,29 @@ export const updatePaymentStatusSchema = z.object({
 export type UpdatePaymentStatusInput = z.infer<typeof updatePaymentStatusSchema>;
 
 /**
+ * Skema validasi pembaruan status pembayaran dan/atau status sesi foto via dropdown tabel.
+ */
+export const updateBookingStatusSchema = z
+  .object({
+    status_pembayaran: z
+      .enum(['belum_dibayar', 'dp_diterima', 'lunas'], {
+        message: 'Status pembayaran tidak valid. Pilihan: belum_dibayar, dp_diterima, lunas',
+      })
+      .optional(),
+    status_booking: z
+      .enum(['menunggu_dp', 'terkonfirmasi', 'reschedule', 'selesai', 'batal'], {
+        message:
+          'Status sesi tidak valid. Pilihan: menunggu_dp, terkonfirmasi, reschedule, selesai, batal',
+      })
+      .optional(),
+  })
+  .refine((data) => data.status_pembayaran !== undefined || data.status_booking !== undefined, {
+    message: 'Minimal satu status (pembayaran atau sesi) harus disertakan',
+  });
+
+export type UpdateBookingStatusInput = z.infer<typeof updateBookingStatusSchema>;
+
+/**
  * Skema validasi parameter kueri filter pada jadwal operasional (PRD Bab 4.3).
  */
 export const filterBookingSchema = z.object({
@@ -167,3 +190,71 @@ export const filterBookingSchema = z.object({
 });
 
 export type FilterBookingInput = z.infer<typeof filterBookingSchema>;
+
+export interface OperatingHoursValidationResult {
+  valid: boolean;
+  isFriday: boolean;
+  minTime: string;
+  maxTime: string;
+  message?: string;
+}
+
+/**
+ * Memvalidasi jam operasional studio berdasarkan hari:
+ * - Hari Jumat: 13:00 - 16:00
+ * - Hari Biasa (Senin-Kamis, Sabtu-Minggu): 09:00 - 16:00
+ */
+export function validateOperatingHours(
+  dateStr: string,
+  startTime: string,
+  durationMinutes: number = 0
+): OperatingHoursValidationResult {
+  const dateParts = dateStr.split('-').map(Number);
+  const isValidDate = dateParts.length === 3 && dateParts.every((n) => !isNaN(n));
+  const dayOfWeek = isValidDate
+    ? new Date(dateParts[0], dateParts[1] - 1, dateParts[2]).getDay()
+    : 1;
+
+  const isFriday = dayOfWeek === 5;
+  const minTime = isFriday ? '13:00' : '09:00';
+  const maxTime = '16:00';
+
+  const toMinutes = (hhmm: string) => {
+    const [h, m] = hhmm.slice(0, 5).split(':').map(Number);
+    return h * 60 + m;
+  };
+
+  if (!TIME_HH_MM_REGEX.test(startTime.slice(0, 5))) {
+    return {
+      valid: false,
+      isFriday,
+      minTime,
+      maxTime,
+      message: 'Format jam mulai tidak valid (HH:mm).',
+    };
+  }
+
+  const startMinutes = toMinutes(startTime);
+  const minMinutes = toMinutes(minTime);
+  const maxMinutes = toMinutes(maxTime);
+  const endMinutes = startMinutes + Math.max(0, durationMinutes);
+
+  if (startMinutes < minMinutes || startMinutes >= maxMinutes || endMinutes > maxMinutes) {
+    return {
+      valid: false,
+      isFriday,
+      minTime,
+      maxTime,
+      message: isFriday
+        ? 'Jam operasional hari Jumat adalah 13:00 - 16:00 (sesi harus selesai maksimal 16:00).'
+        : 'Jam operasional hari biasa adalah 09:00 - 16:00 (sesi harus selesai maksimal 16:00).',
+    };
+  }
+
+  return {
+    valid: true,
+    isFriday,
+    minTime,
+    maxTime,
+  };
+}

@@ -11,12 +11,14 @@ import {
   insertWalkinBooking,
   rescheduleBooking as rescheduleRepo,
   softDeleteBooking as softDeleteRepo,
+  updateBookingStatuses as updateBookingStatusesRepo,
   updatePaymentStatus as updatePaymentStatusRepo,
 } from '@/repositories/booking.repository';
 import type {
   AnalyticsData,
   BookingFilterParams,
   BookingListItem,
+  BookingStatus,
   KpiSummary,
   PaymentStatus,
 } from '@/types/booking';
@@ -24,6 +26,7 @@ import type { BookingDetailRow } from '@/types/database';
 import {
   createBookingSchema,
   normalizeIndonesianPhone,
+  validateOperatingHours,
 } from '@/validations/booking.schema';
 import type { RowDataPacket } from 'mysql2/promise';
 
@@ -85,6 +88,13 @@ export function mapRowToBookingListItem(
       ? row.created_at
       : row.created_at.toISOString();
 
+  const nominalDp = Number(row.nominal_dp || 0);
+  // Konsistensi aturan label Lunas: jika status masih menunggu_dp dan DP = 0, tidak boleh tampil Lunas
+  const normalizedPaymentStatus: PaymentStatus =
+    row.status_booking === 'menunggu_dp' && nominalDp === 0 && row.status_pembayaran === 'lunas'
+      ? 'belum_dibayar'
+      : row.status_pembayaran;
+
   return {
     idBooking: row.id_booking,
     idCustomer: row.id_customer,
@@ -99,8 +109,8 @@ export function mapRowToBookingListItem(
     tanggalBooking: dateStr,
     jamBooking: row.jam_booking,
     jamSelesai: row.jam_selesai,
-    nominalDp: Number(row.nominal_dp || 0),
-    statusPembayaran: row.status_pembayaran,
+    nominalDp,
+    statusPembayaran: normalizedPaymentStatus,
     statusBooking: row.status_booking,
     idEventCalendar: row.id_event_calendar ?? null,
     backgroundDetail: row.background_detail ?? null,
@@ -151,6 +161,20 @@ export async function createWalkinBooking(
       : validated.jam_booking;
   const endTime = calculateEndTime(startTime, Number(pkg.durasi_menit));
 
+  // 3b. Validasi Jam Operasional Studio (Hari biasa 09:00-16:00, Jumat 13:00-16:00)
+  const hoursCheck = validateOperatingHours(
+    validated.tanggal_booking,
+    validated.jam_booking,
+    Number(pkg.durasi_menit)
+  );
+  if (!hoursCheck.valid) {
+    throw new BookingDomainError(
+      hoursCheck.message || 'Jam pemesanan di luar jam operasional studio.',
+      'OUTSIDE_OPERATING_HOURS',
+      400
+    );
+  }
+
   // 4. Double-Booking Prevention (KF-09): Periksa bentrok slot di database
   const hasConflict = await checkSlotConflict(
     validated.id_lokasi,
@@ -161,7 +185,7 @@ export async function createWalkinBooking(
 
   if (hasConflict) {
     throw new BookingDomainError(
-      'Slot jadwal pada tanggal dan jam tersebut sudah terisi untuk Studio yang dipilih. Silakan pilih ruangan lain atau sesuaikan jam sesi foto.',
+      'Slot jadwal pada tanggal dan jam tersebut sudah terisi untuk lokasi yang dipilih. Silakan pilih lokasi lain (Indoor/Outdoor) atau sesuaikan jam sesi foto.',
       'SLOT_OCCUPIED',
       409
     );
@@ -243,14 +267,79 @@ export async function settlePayment(
     );
   }
 
-  if (booking.status_pembayaran === 'lunas') {
+  if (booking.status_pembayaran === 'lunas' && booking.status_booking !== 'menunggu_dp') {
     return booking;
   }
 
-  const updated = await updatePaymentStatusRepo(idBooking, 'lunas');
+  // Jika sebelumnya menunggu_dp dan dilunasi, otomatis konfirmasi sesi booking
+  const nextBookingStatus: BookingStatus | undefined =
+    booking.status_booking === 'menunggu_dp' ? 'terkonfirmasi' : undefined;
+
+  const updated = nextBookingStatus
+    ? await updateBookingStatusesRepo(idBooking, {
+        status_pembayaran: 'lunas',
+        status_booking: nextBookingStatus,
+      })
+    : await updatePaymentStatusRepo(idBooking, 'lunas');
   if (!updated) {
     throw new BookingDomainError(
       'Gagal memperbarui status pelunasan di basis data.',
+      'UPDATE_FAILED',
+      500
+    );
+  }
+
+  return (await getBookingById(idBooking))!;
+}
+
+/**
+ * Memperbarui status pembayaran dan/atau status sesi foto dari dropdown tabel operasional.
+ */
+export async function updateBookingStatus(
+  idBooking: number,
+  payload: {
+    status_pembayaran?: PaymentStatus;
+    status_booking?: BookingStatus;
+  }
+): Promise<BookingDetailRow> {
+  const booking = await getBookingById(idBooking);
+
+  if (!booking) {
+    throw new BookingDomainError(
+      'Data reservasi tidak ditemukan.',
+      'NOT_FOUND',
+      404
+    );
+  }
+
+  const targetBookingStatus = payload.status_booking ?? booking.status_booking;
+  const targetPaymentStatus = payload.status_pembayaran ?? booking.status_pembayaran;
+
+  if (targetBookingStatus === 'batal' && payload.status_pembayaran === 'lunas') {
+    throw new BookingDomainError(
+      'Pemesanan yang dibatalkan tidak dapat ditandai Lunas.',
+      'INVALID_STATUS',
+      400
+    );
+  }
+
+  if (targetBookingStatus === 'menunggu_dp' && targetPaymentStatus === 'lunas') {
+    if (payload.status_pembayaran === 'lunas' && !payload.status_booking) {
+      // Otomatis promosikan menunggu_dp -> terkonfirmasi saat pembayaran diubah ke Lunas
+      payload.status_booking = 'terkonfirmasi';
+    } else {
+      throw new BookingDomainError(
+        'Status Menunggu DP tidak dapat dipasangkan dengan status pembayaran Lunas.',
+        'INVALID_STATUS',
+        400
+      );
+    }
+  }
+
+  const updated = await updateBookingStatusesRepo(idBooking, payload);
+  if (!updated) {
+    throw new BookingDomainError(
+      'Gagal memperbarui status reservasi di basis data.',
       'UPDATE_FAILED',
       500
     );
@@ -340,6 +429,16 @@ export async function rescheduleBooking(
     newStartTime.length === 5 ? `${newStartTime}:00` : newStartTime;
   const endTime = calculateEndTime(startTime, booking.durasi_menit);
 
+  // Validasi Jam Operasional Studio (Hari biasa 09:00-16:00, Jumat 13:00-16:00)
+  const hoursCheck = validateOperatingHours(newDate, newStartTime, booking.durasi_menit);
+  if (!hoursCheck.valid) {
+    throw new BookingDomainError(
+      hoursCheck.message || 'Jam pemesanan di luar jam operasional studio.',
+      'OUTSIDE_OPERATING_HOURS',
+      400
+    );
+  }
+
   // Periksa bentrok slot pada waktu baru (mengecualikan ID booking yang sedang di-reschedule)
   const hasConflict = await checkSlotConflict(
     booking.id_lokasi,
@@ -351,7 +450,7 @@ export async function rescheduleBooking(
 
   if (hasConflict) {
     throw new BookingDomainError(
-      'Slot jadwal pada tanggal dan jam tersebut sudah terisi untuk Studio yang dipilih. Silakan pilih ruangan lain atau sesuaikan jam sesi foto.',
+      'Slot jadwal pada tanggal dan jam tersebut sudah terisi untuk lokasi yang dipilih. Silakan pilih lokasi lain (Indoor/Outdoor) atau sesuaikan jam sesi foto.',
       'SLOT_OCCUPIED',
       409
     );

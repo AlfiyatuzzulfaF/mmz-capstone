@@ -49,7 +49,7 @@ export async function createCalendarEvent(
   booking: BookingDetailRow
 ): Promise<string | null> {
   const calendarId = getCalendarIdForStudio(booking.id_lokasi);
-  const studioLabel = booking.id_lokasi === 1 ? 'Studio 1' : 'Studio 2';
+  const studioLabel = booking.id_lokasi === 1 ? 'Indoor' : 'Outdoor';
   const summary = `MMZ [${studioLabel}] - ${booking.nama_customer} (${booking.nama_paket})`;
 
   const dateStr =

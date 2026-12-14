@@ -113,10 +113,10 @@ SET FOREIGN_KEY_CHECKS = 1;
 -- INITIAL MASTER SEED DATA
 -- ==============================================================================
 
--- 1. Master Lokasi Ruangan Studio (Studio 1 & Studio 2)
+-- 1. Master Lokasi Pemotretan (Indoor & Outdoor)
 INSERT INTO `lokasi` (`id_lokasi`, `nama_lokasi`, `alamat`) VALUES
-  (1, 'Studio 1', 'Jl. Veteran No. 10'),
-  (2, 'Studio 2', 'Jl. Veteran No. 10 2nd Floor')
+  (1, 'Indoor', 'Ruangan Studio Utama MMZ'),
+  (2, 'Outdoor', 'Lokasi Pemotretan Luar Ruangan')
 ON DUPLICATE KEY UPDATE
   `nama_lokasi` = VALUES(`nama_lokasi`),
   `alamat` = VALUES(`alamat`);
@@ -128,7 +128,8 @@ INSERT INTO `paket_layanan` (`id_paket`, `nama_paket`, `durasi_menit`, `harga`, 
   (3, 'Graduation Deluxe', 60, 250000.00, 1),
   (4, 'Wedding Documentation', 180, 2500000.00, 1),
   (5, 'Prewedding Studio', 120, 1200000.00, 1),
-  (6, 'Engagement / Lamaran', 90, 850000.00, 1)
+  (6, 'Engagement / Lamaran', 90, 850000.00, 1),
+  (7, 'Pas Foto', 15, 17000.00, 1)
 ON DUPLICATE KEY UPDATE
   `nama_paket` = VALUES(`nama_paket`),
   `durasi_menit` = VALUES(`durasi_menit`),

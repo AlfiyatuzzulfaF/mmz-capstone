@@ -6,7 +6,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'MMZ Studio Foto — Pemantauan Operasional & Manajemen Booking',
   description:
-    'Sistem Informasi Pemantauan Operasional & Manajemen Transaksi Studio 1 dan Studio 2 MMZ Photo Studio',
+    'Sistem Informasi Pemantauan Operasional & Manajemen Transaksi Sesi Indoor dan Outdoor MMZ Photo Studio',
 };
 
 export default function RootLayout({

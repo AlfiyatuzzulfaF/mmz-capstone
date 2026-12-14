@@ -1,5 +1,6 @@
 'use client';
 
+import { useNavigation } from '@/context/navigation-context';
 import type { BookingFilterParams, PaymentStatus } from '@/types/booking';
 import {
   Calendar,
@@ -59,6 +60,7 @@ export function GlobalFilterBar({
   onOpenWalkinModal,
   isRefreshing = false,
 }: GlobalFilterBarProps) {
+  const { activeTabLabel } = useNavigation();
   const [openDropdown, setOpenDropdown] = useState<
     'date' | 'studio' | 'payment' | null
   >(null);
@@ -107,10 +109,10 @@ export function GlobalFilterBar({
     }
   }
 
-  // Menentukan label aktif studio
-  let activeStudioLabel = 'Semua Ruangan';
-  if (filters.studioId === 1) activeStudioLabel = 'Studio 1';
-  if (filters.studioId === 2) activeStudioLabel = 'Studio 2';
+  // Menentukan label aktif lokasi
+  let activeStudioLabel = 'Semua Lokasi';
+  if (filters.studioId === 1) activeStudioLabel = 'Indoor';
+  if (filters.studioId === 2) activeStudioLabel = 'Outdoor';
 
   // Menentukan label aktif status pembayaran
   let activePaymentLabel = 'Semua Status';
@@ -127,7 +129,7 @@ export function GlobalFilterBar({
       {/* Judul Tampilan Halaman */}
       <div className="flex items-center gap-3">
         <h1 className="font-semibold text-2xl sm:text-3xl tracking-tight text-neutral-900">
-          Ringkasan Operasional
+          {activeTabLabel}
         </h1>
         <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-neutral-200/80 text-xs font-medium text-neutral-600 shadow-sm">
           <Sparkles className="w-3.5 h-3.5 text-amber-500" />
@@ -214,7 +216,7 @@ export function GlobalFilterBar({
                 }`}
               >
                 <span className="w-2 h-2 rounded-full bg-neutral-400" />
-                <span>Semua Ruangan</span>
+                <span>Semua Lokasi</span>
               </button>
 
               <button
@@ -230,7 +232,7 @@ export function GlobalFilterBar({
                 }`}
               >
                 <span className="w-2 h-2 rounded-full bg-blue-600" />
-                <span>Studio 1</span>
+                <span>Indoor (Studio)</span>
               </button>
 
               <button
@@ -246,7 +248,7 @@ export function GlobalFilterBar({
                 }`}
               >
                 <span className="w-2 h-2 rounded-full bg-emerald-600" />
-                <span>Studio 2</span>
+                <span>Outdoor</span>
               </button>
             </div>
           )}

@@ -2,7 +2,7 @@
 
 import { formatRupiah } from '@/lib/utils';
 import type { PaketLayananRow } from '@/types/database';
-import { createBookingSchema } from '@/validations/booking.schema';
+import { createBookingSchema, validateOperatingHours } from '@/validations/booking.schema';
 import {
   AlertCircle,
   Calendar,
@@ -24,6 +24,7 @@ const DEFAULT_PACKAGES: Array<Omit<PaketLayananRow, 'status_aktif'> & { status_a
   { id_paket: 1, nama_paket: 'Self-Photo Basic', durasi_menit: 30, harga: 80000, status_aktif: 1 },
   { id_paket: 2, nama_paket: 'Reguler Portrait', durasi_menit: 45, harga: 150000, status_aktif: 1 },
   { id_paket: 3, nama_paket: 'Graduation Deluxe', durasi_menit: 60, harga: 250000, status_aktif: 1 },
+  { id_paket: 7, nama_paket: 'Pas Foto', durasi_menit: 15, harga: 17000, status_aktif: 1 },
 ];
 
 export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
@@ -40,6 +41,7 @@ export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
   });
   const [jamBooking, setJamBooking] = useState('10:00');
   const [nominalDp, setNominalDp] = useState<number>(50000);
+  const [nominalDpText, setNominalDpText] = useState<string>('50.000');
   const [catatan, setCatatan] = useState('');
 
   // Status & Validasi
@@ -60,6 +62,7 @@ export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
     setNoWhatsapp('');
     setCatatan('');
     setNominalDp(50000);
+    setNominalDpText('50.000');
     setFieldErrors({});
     setSubmitError(null);
     setSlotStatus({ checked: false, available: true });
@@ -127,6 +130,14 @@ export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
       return '';
     }
   }, [jamBooking, selectedPackage]);
+
+  const operatingHoursCheck = useMemo(() => {
+    return validateOperatingHours(
+      tanggalBooking,
+      jamBooking,
+      selectedPackage?.durasi_menit ?? 0
+    );
+  }, [tanggalBooking, jamBooking, selectedPackage]);
 
   // Pengecekan Bentrok Slot Real-time (Debounced)
   useEffect(() => {
@@ -247,7 +258,7 @@ export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
         if (e.target === e.currentTarget) handleClose();
       }}
     >
-      <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl border border-neutral-100 relative animate-in zoom-in-95 duration-200 my-8">
+      <div className="bg-white rounded-3xl p-5 sm:p-8 max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-neutral-100 relative animate-in zoom-in-95 duration-200 my-auto">
         {/* Header Modal */}
         <div className="flex items-center justify-between pb-4 border-b border-neutral-100">
           <div>
@@ -328,10 +339,10 @@ export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
             </div>
           </div>
 
-          {/* 2. Pilihan Ruangan Studio (Pill Selector) */}
+          {/* 2. Pilihan Lokasi Pemotretan (Indoor / Outdoor untuk 2 Fotografer) */}
           <div>
             <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
-              Ruangan Studio <span className="text-rose-500">*</span>
+              Lokasi Pemotretan <span className="text-rose-500">*</span>
             </label>
             <div className="grid grid-cols-2 gap-3">
               <button
@@ -344,7 +355,7 @@ export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
                 }`}
               >
                 <span className="w-2 h-2 rounded-full bg-blue-600" />
-                <span>Studio 1 (Reguler)</span>
+                <span>Indoor (Studio)</span>
               </button>
 
               <button
@@ -357,9 +368,12 @@ export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
                 }`}
               >
                 <span className="w-2 h-2 rounded-full bg-emerald-600" />
-                <span>Studio 2 (Self-Photo)</span>
+                <span>Outdoor</span>
               </button>
             </div>
+            <p className="text-[11px] text-neutral-400 mt-1">
+              2 fotografer aktif: 1 sesi Indoor dan 1 sesi Outdoor dapat berjalan di jam yang sama.
+            </p>
           </div>
 
           {/* 3. Pilihan Paket Layanan */}
@@ -419,14 +433,21 @@ export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
               </label>
               <input
                 type="time"
+                min={operatingHoursCheck.minTime}
+                max={operatingHoursCheck.maxTime}
                 value={jamBooking}
                 onChange={(e) => setJamBooking(e.target.value)}
                 className={`w-full px-3.5 py-2 text-xs bg-neutral-50 border rounded-xl focus:outline-none focus:ring-2 focus:bg-white transition-all ${
-                  fieldErrors.jam_booking
+                  fieldErrors.jam_booking || !operatingHoursCheck.valid
                     ? 'border-rose-300 focus:ring-rose-500/20'
                     : 'border-neutral-200 focus:border-neutral-900 focus:ring-neutral-900/10'
                 }`}
               />
+              <p className="text-[11px] text-neutral-400 mt-1">
+                {operatingHoursCheck.isFriday
+                  ? 'Jam buka Jumat: 13:00 – 16:00'
+                  : 'Jam buka hari biasa: 09:00 – 16:00'}
+              </p>
               {fieldErrors.jam_booking && (
                 <p className="text-[11px] text-rose-600 mt-1 font-medium">
                   {fieldErrors.jam_booking}
@@ -437,7 +458,12 @@ export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
 
           {/* Real-time Conflict Alert Status (Double-Booking Prevention KF-09) */}
           <div className="pt-0.5">
-            {isCheckingSlot ? (
+            {!operatingHoursCheck.valid ? (
+              <div className="flex items-start gap-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>{operatingHoursCheck.message}</span>
+              </div>
+            ) : isCheckingSlot ? (
               <div className="flex items-center gap-2 text-xs text-neutral-500 py-1">
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-neutral-400" />
                 <span>Memeriksa ketersediaan slot ruangan...</span>
@@ -446,8 +472,8 @@ export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
               <div className="flex items-start gap-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
                 <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <span>
-                  Slot jadwal pada tanggal dan jam tersebut sudah terisi untuk Studio yang dipilih.
-                  Silakan pilih ruangan lain atau sesuaikan jam sesi foto.
+                  {slotStatus.message ||
+                    'Slot jadwal pada tanggal dan jam tersebut sudah terisi untuk Studio yang dipilih. Silakan pilih ruangan lain atau sesuaikan jam sesi foto.'}
                 </span>
               </div>
             ) : slotStatus.checked && slotStatus.available ? (
@@ -468,12 +494,21 @@ export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
                 Rp
               </span>
               <input
-                type="number"
-                min={0}
-                step={5000}
-                value={nominalDp}
-                onChange={(e) => setNominalDp(Number(e.target.value))}
-                placeholder="50000"
+                type="text"
+                inputMode="numeric"
+                value={nominalDpText}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, '');
+                  if (!digits) {
+                    setNominalDpText('');
+                    setNominalDp(0);
+                    return;
+                  }
+                  const numericValue = Number(digits);
+                  setNominalDp(numericValue);
+                  setNominalDpText(new Intl.NumberFormat('id-ID').format(numericValue));
+                }}
+                placeholder="50.000"
                 className="w-full pl-10 pr-3.5 py-2 text-xs bg-neutral-50 border border-neutral-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-neutral-900/10 focus:bg-white focus:border-neutral-900 transition-all font-medium text-neutral-800"
               />
             </div>
@@ -484,18 +519,24 @@ export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
             )}
           </div>
 
-          {/* 6. Catatan / Permintaan Khusus Background */}
+          {/* 6. Catatan / Lokasi Outdoor */}
           <div>
             <label className="block text-xs font-semibold text-neutral-700 mb-1.5 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              <span>Catatan / Variasi Background</span>
+              <span>
+                {idLokasi === 2 ? 'Lokasi Outdoor & Catatan' : 'Catatan / Variasi Background'}
+              </span>
               <span className="text-neutral-400 font-normal">(Opsional)</span>
             </label>
             <textarea
               rows={2}
               value={catatan}
               onChange={(e) => setCatatan(e.target.value)}
-              placeholder="Contoh: Background Putih Polos + Properti Toga Wisuda"
+              placeholder={
+                idLokasi === 2
+                  ? 'Contoh: Taman Kota / Kampus UGM, Fotografer: Andi'
+                  : 'Contoh: Background Putih Polos + Properti Toga Wisuda'
+              }
               className="w-full px-3.5 py-2 text-xs bg-neutral-50 border border-neutral-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-neutral-900/10 focus:bg-white focus:border-neutral-900 transition-all text-neutral-800 resize-none"
             />
             {fieldErrors.catatan && (
@@ -517,7 +558,11 @@ export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || (slotStatus.checked && !slotStatus.available)}
+              disabled={
+                isSubmitting ||
+                !operatingHoursCheck.valid ||
+                (slotStatus.checked && !slotStatus.available)
+              }
               className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-neutral-900 hover:bg-neutral-800 active:scale-95 text-white text-xs font-medium transition-all shadow-sm disabled:opacity-50 disabled:pointer-events-none"
             >
               {isSubmitting ? (

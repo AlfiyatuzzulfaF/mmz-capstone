@@ -1,22 +1,8 @@
 'use client';
 
-import { NavTabId, useNavigation } from '@/context/navigation-context';
+import { NAV_TABS, useNavigation } from '@/context/navigation-context';
 import { Bell, Search } from 'lucide-react';
 import React from 'react';
-
-export interface NavTabItem {
-  id: NavTabId;
-  label: string;
-  href?: string;
-}
-
-const NAV_TABS: NavTabItem[] = [
-  { id: 'overview', label: 'Ringkasan Operasional' },
-  { id: 'jadwal', label: 'Jadwal Sesi' },
-  { id: 'pelanggan', label: 'Pelanggan' },
-  { id: 'paket', label: 'Paket Layanan' },
-  { id: 'keuangan', label: 'Laporan Finansial' },
-];
 
 /**
  * Komponen Navigasi Atas (Topbar) dengan gaya kapsul Zentra Clean SaaS.

@@ -1,6 +1,10 @@
 import { checkSlotConflict } from '@/repositories/booking.repository';
 import { calculateEndTime } from '@/services/booking.service';
-import { ISO_DATE_REGEX, TIME_HH_MM_REGEX } from '@/validations/booking.schema';
+import {
+  ISO_DATE_REGEX,
+  TIME_HH_MM_REGEX,
+  validateOperatingHours,
+} from '@/validations/booking.schema';
 import { type NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -29,7 +33,7 @@ export async function GET(request: NextRequest) {
     const studioId = Number(studioIdParam);
     if (!studioId || (studioId !== 1 && studioId !== 2)) {
       return NextResponse.json(
-        { success: false, error: 'Ruangan studio harus bernilai 1 atau 2' },
+        { success: false, error: 'Lokasi harus bernilai 1 (Indoor) atau 2 (Outdoor)' },
         { status: 400 }
       );
     }
@@ -55,6 +59,24 @@ export async function GET(request: NextRequest) {
       startTimeParam.length === 5 ? `${startTimeParam}:00` : startTimeParam;
     const endTimeFormatted = calculateEndTime(startTimeFormatted, durationMinutes);
 
+    const hoursCheck = validateOperatingHours(dateParam, startTimeParam, durationMinutes);
+    if (!hoursCheck.valid) {
+      return NextResponse.json({
+        success: true,
+        data: {
+          studioId,
+          date: dateParam,
+          startTime: startTimeParam,
+          endTime: endTimeFormatted.slice(0, 5),
+          durationMinutes,
+          available: false,
+          conflict: false,
+          outsideOperatingHours: true,
+        },
+        message: hoursCheck.message,
+      });
+    }
+
     const hasConflict = await checkSlotConflict(
       studioId,
       dateParam,
@@ -75,7 +97,7 @@ export async function GET(request: NextRequest) {
         conflict: hasConflict,
       },
       message: hasConflict
-        ? 'Slot jadwal pada tanggal dan jam tersebut sudah terisi untuk Studio yang dipilih. Silakan pilih ruangan lain atau sesuaikan jam sesi foto.'
+        ? 'Slot jadwal pada tanggal dan jam tersebut sudah terisi untuk lokasi yang dipilih. Silakan pilih lokasi lain (Indoor/Outdoor) atau sesuaikan jam sesi foto.'
         : 'Slot jadwal tersedia untuk dipilih.',
     });
   } catch (error) {

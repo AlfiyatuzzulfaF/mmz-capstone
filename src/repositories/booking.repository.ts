@@ -1,5 +1,5 @@
 import { pool } from '@/lib/db';
-import type { BookingFilterParams, PaymentStatus } from '@/types/booking';
+import type { BookingFilterParams, BookingStatus, PaymentStatus } from '@/types/booking';
 import type { BookingDetailRow } from '@/types/database';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 
@@ -293,6 +293,43 @@ export async function updatePaymentStatus(
   `;
 
   const [result] = await pool.execute<ResultSetHeader>(sql, [status, id]);
+  return result.affectedRows > 0;
+}
+
+/**
+ * Memperbarui status pembayaran dan/atau status booking secara dinamis (dari dropdown tabel).
+ */
+export async function updateBookingStatuses(
+  id: number,
+  fields: {
+    status_pembayaran?: PaymentStatus;
+    status_booking?: BookingStatus;
+  }
+): Promise<boolean> {
+  const setClauses: string[] = [];
+  const params: (string | number)[] = [];
+
+  if (fields.status_pembayaran !== undefined) {
+    setClauses.push('status_pembayaran = ?');
+    params.push(fields.status_pembayaran);
+  }
+  if (fields.status_booking !== undefined) {
+    setClauses.push('status_booking = ?');
+    params.push(fields.status_booking);
+  }
+
+  if (setClauses.length === 0) return false;
+
+  setClauses.push('updated_at = CURRENT_TIMESTAMP');
+  params.push(id);
+
+  const sql = `
+    UPDATE test.bookings
+    SET ${setClauses.join(', ')}
+    WHERE id_booking = ?;
+  `;
+
+  const [result] = await pool.execute<ResultSetHeader>(sql, params);
   return result.affectedRows > 0;
 }
 

@@ -24,12 +24,13 @@ export type StatusBadgeProps = StudioBadgeProps | PaymentBadgeProps | BookingBad
 
 export function StatusBadge({ variant, status, className }: StatusBadgeProps) {
   if (variant === 'studio') {
-    const isStudio1 = status === 1 || status === '1' || status === 'Studio 1';
+    const isIndoor =
+      status === 1 || status === '1' || status === 'Studio 1' || status === 'Indoor';
     return (
       <span
         className={cn(
           'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border',
-          isStudio1
+          isIndoor
             ? 'bg-blue-50 border-blue-200/60 text-blue-700'
             : 'bg-emerald-50 border-emerald-200/60 text-emerald-700',
           className
@@ -38,10 +39,10 @@ export function StatusBadge({ variant, status, className }: StatusBadgeProps) {
         <span
           className={cn(
             'w-1.5 h-1.5 rounded-full',
-            isStudio1 ? 'bg-blue-600' : 'bg-emerald-600'
+            isIndoor ? 'bg-blue-600' : 'bg-emerald-600'
           )}
         />
-        {isStudio1 ? 'Studio 1' : 'Studio 2'}
+        {isIndoor ? 'Indoor' : 'Outdoor'}
       </span>
     );
   }

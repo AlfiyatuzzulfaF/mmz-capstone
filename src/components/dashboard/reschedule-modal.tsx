@@ -3,7 +3,7 @@
 import { StatusBadge } from '@/components/ui/status-badge';
 import { formatDisplayPhone, formatIndonesianDate } from '@/lib/utils';
 import type { BookingListItem } from '@/types/booking';
-import { rescheduleBookingSchema } from '@/validations/booking.schema';
+import { rescheduleBookingSchema, validateOperatingHours } from '@/validations/booking.schema';
 import {
   AlertCircle,
   Calendar,
@@ -206,7 +206,7 @@ function RescheduleModalDialog({
         if (e.target === e.currentTarget) handleClose();
       }}
     >
-      <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl border border-neutral-100 relative animate-in zoom-in-95 duration-200 my-8">
+      <div className="bg-white rounded-3xl p-5 sm:p-8 max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-neutral-100 relative animate-in zoom-in-95 duration-200 my-auto">
         {/* Header Modal */}
         <div className="flex items-center justify-between pb-4 border-b border-neutral-100">
           <div>
@@ -305,14 +305,22 @@ function RescheduleModalDialog({
               </label>
               <input
                 type="time"
+                min={validateOperatingHours(newDate, newStartTime, booking.durasiMenit).minTime}
+                max={validateOperatingHours(newDate, newStartTime, booking.durasiMenit).maxTime}
                 value={newStartTime}
                 onChange={(e) => setNewStartTime(e.target.value)}
                 className={`w-full px-3.5 py-2 text-xs bg-neutral-50 border rounded-xl focus:outline-none focus:ring-2 focus:bg-white transition-all ${
-                  fieldErrors.jam_booking
+                  fieldErrors.jam_booking ||
+                  !validateOperatingHours(newDate, newStartTime, booking.durasiMenit).valid
                     ? 'border-rose-300 focus:ring-rose-500/20'
                     : 'border-neutral-200 focus:border-neutral-900 focus:ring-neutral-900/10'
                 }`}
               />
+              <p className="text-[11px] text-neutral-400 mt-1">
+                {validateOperatingHours(newDate, newStartTime, booking.durasiMenit).isFriday
+                  ? 'Jam buka Jumat: 13:00 – 16:00'
+                  : 'Jam buka hari biasa: 09:00 – 16:00'}
+              </p>
               {fieldErrors.jam_booking && (
                 <p className="text-[11px] text-rose-600 mt-1 font-medium">
                   {fieldErrors.jam_booking}
