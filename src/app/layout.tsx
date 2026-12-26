@@ -15,8 +15,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className="h-full antialiased">
-      <body className="flex min-h-full flex-col bg-[#F4F5F7] text-neutral-900 selection:bg-orange-500 selection:text-white">
+    <html lang="id" className="h-full antialiased" suppressHydrationWarning>
+      <body
+        suppressHydrationWarning
+        className="flex min-h-full flex-col bg-[#F4F5F7] text-neutral-900 selection:bg-orange-500 selection:text-white"
+      >
         <NavigationProvider>
           {/* Header Navigasi Kapsul Zentra */}
           <Topbar />

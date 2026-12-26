@@ -1,9 +1,10 @@
 'use client';
 
 import { formatRupiah } from '@/lib/utils';
-import type { KpiSummary } from '@/types/booking';
+import type { KpiSummary, StudioRatioStat } from '@/types/booking';
 import {
   AlertCircle,
+  ArrowDownRight,
   ArrowUpRight,
   CalendarCheck,
   CalendarDays,
@@ -12,6 +13,7 @@ import {
 
 export interface KpiScorecardsProps {
   summary?: KpiSummary;
+  studioRatio?: StudioRatioStat[];
   isLoading?: boolean;
 }
 
@@ -40,10 +42,12 @@ function KpiSkeletonCard() {
 export function KpiScorecards({
   summary = {
     totalBooking: 0,
+    totalBookingTrendPct: null,
     totalDpMasuk: 0,
     bookingTerkonfirmasi: 0,
     menungguPelunasan: 0,
   },
+  studioRatio = [],
   isLoading = false,
 }: KpiScorecardsProps) {
   if (isLoading) {
@@ -56,6 +60,30 @@ export function KpiScorecards({
       </div>
     );
   }
+
+  const indoorStat = studioRatio.find(
+    (item) =>
+      item.studio.toLowerCase().includes('indoor') ||
+      item.studio.includes('1') ||
+      item.studio === 'Studio 1'
+  );
+  const outdoorStat = studioRatio.find(
+    (item) =>
+      item.studio.toLowerCase().includes('outdoor') ||
+      item.studio.includes('2') ||
+      item.studio === 'Studio 2'
+  );
+
+  const indoorSessions = indoorStat?.totalSesi ?? 0;
+  const outdoorSessions = outdoorStat?.totalSesi ?? 0;
+  const totalSessions = indoorSessions + outdoorSessions;
+  const indoorPct =
+    totalSessions > 0 ? Math.round((indoorSessions / totalSessions) * 100) : 0;
+  const outdoorPct = totalSessions > 0 ? 100 - indoorPct : 0;
+
+  const trendPct = summary.totalBookingTrendPct;
+  const hasTrend = typeof trendPct === 'number' && !Number.isNaN(trendPct);
+  const isPositiveTrend = hasTrend && trendPct >= 0;
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
@@ -76,9 +104,22 @@ export function KpiScorecards({
           <span className="text-3xl sm:text-4xl font-semibold tracking-tight text-neutral-900">
             {summary.totalBooking}
           </span>
-          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
-            <ArrowUpRight className="w-3 h-3" /> +12.5%
-          </span>
+          {hasTrend && (
+            <span
+              className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-xs font-semibold ${
+                isPositiveTrend
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : 'bg-rose-50 text-rose-700'
+              }`}
+            >
+              {isPositiveTrend ? (
+                <ArrowUpRight className="w-3 h-3" />
+              ) : (
+                <ArrowDownRight className="w-3 h-3" />
+              )}
+              {isPositiveTrend ? `+${trendPct}%` : `${trendPct}%`}
+            </span>
+          )}
         </div>
 
         <p className="text-xs text-neutral-500 font-medium">
@@ -104,34 +145,34 @@ export function KpiScorecards({
           </span>
         </div>
 
-        {/* Micro-Visual: Striped Segmented Progress Bar (Studio 1 vs Studio 2) */}
+        {/* Micro-Visual: Striped Segmented Progress Bar (Indoor vs Outdoor) */}
         <div className="space-y-1.5 pt-1">
           <div className="flex items-center justify-between text-[11px] text-neutral-500 font-medium">
             <span className="flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-blue-600" />
-              Studio 1 (60%)
+              Indoor ({indoorPct}%)
             </span>
             <span className="flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              Studio 2 (40%)
+              Outdoor ({outdoorPct}%)
             </span>
           </div>
 
           <div className="w-full h-2 rounded-full bg-neutral-100 flex overflow-hidden">
-            {/* Studio 1 Striped Bar */}
+            {/* Indoor Striped Bar */}
             <div
               className="h-full bg-blue-600 transition-all duration-500"
               style={{
-                width: '60%',
+                width: `${indoorPct}%`,
                 backgroundImage:
                   'repeating-linear-gradient(45deg, transparent, transparent 3px, rgba(255,255,255,0.3) 3px, rgba(255,255,255,0.3) 6px)',
               }}
             />
-            {/* Studio 2 Striped Bar */}
+            {/* Outdoor Striped Bar */}
             <div
               className="h-full bg-emerald-500 transition-all duration-500"
               style={{
-                width: '40%',
+                width: `${outdoorPct}%`,
                 backgroundImage:
                   'repeating-linear-gradient(45deg, transparent, transparent 3px, rgba(255,255,255,0.3) 3px, rgba(255,255,255,0.3) 6px)',
               }}

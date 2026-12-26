@@ -29,10 +29,14 @@ export function CustomersView({ bookings, onOpenWalkinModal }: CustomersViewProp
     for (const b of bookings) {
       const key = normalizeIndonesianPhone(b.noWhatsapp);
       const existing = customerMap.get(key);
+      const paidDp =
+        b.statusBooking !== 'batal' && b.statusPembayaran !== 'belum_dibayar'
+          ? b.nominalDp
+          : 0;
 
       if (existing) {
         existing.totalReservasi += 1;
-        existing.totalDp += b.nominalDp;
+        existing.totalDp += paidDp;
         if (b.tanggalBooking > existing.terakhirBooking) {
           existing.terakhirBooking = b.tanggalBooking;
         }
@@ -41,7 +45,7 @@ export function CustomersView({ bookings, onOpenWalkinModal }: CustomersViewProp
           namaCustomer: b.namaCustomer,
           noWhatsapp: b.noWhatsapp,
           totalReservasi: 1,
-          totalDp: b.nominalDp,
+          totalDp: paidDp,
           terakhirBooking: b.tanggalBooking,
         });
       }

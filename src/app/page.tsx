@@ -324,7 +324,11 @@ export default function HomePage() {
           />
 
           {/* 4 Kartu Metrik Ringkasan Operasional (KPI Scorecards) */}
-          <KpiScorecards summary={kpi} isLoading={isLoadingKpi} />
+          <KpiScorecards
+            summary={kpi}
+            studioRatio={studioRatio}
+            isLoading={isLoadingKpi}
+          />
 
           {/* Baris Analitik Performa Studio & Owner Insight */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mt-6">

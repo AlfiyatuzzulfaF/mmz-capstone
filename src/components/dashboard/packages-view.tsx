@@ -34,14 +34,38 @@ export function PackagesView({ onOpenWalkinModal }: PackagesViewProps) {
 
   const getPackageBadgeColor = (name: string) => {
     const lower = name.toLowerCase();
-    if (lower.includes('wedding')) return 'bg-rose-50 text-rose-700 border-rose-200/80';
     if (lower.includes('prewedding')) return 'bg-pink-50 text-pink-700 border-pink-200/80';
+    if (lower.includes('wedding')) return 'bg-rose-50 text-rose-700 border-rose-200/80';
     if (lower.includes('engagement') || lower.includes('lamaran'))
       return 'bg-amber-50 text-amber-700 border-amber-200/80';
     if (lower.includes('graduation') || lower.includes('wisuda'))
       return 'bg-purple-50 text-purple-700 border-purple-200/80';
     if (lower.includes('portrait')) return 'bg-blue-50 text-blue-700 border-blue-200/80';
+    if (lower.includes('pas foto')) return 'bg-sky-50 text-sky-700 border-sky-200/80';
     return 'bg-emerald-50 text-emerald-700 border-emerald-200/80';
+  };
+
+  const getPackageDescription = (name: string) => {
+    const lower = name.toLowerCase();
+    if (lower.includes('prewedding')) {
+      return 'Sesi foto prewedding eksklusif indoor studio dengan konsep tematik & lighting artistik.';
+    }
+    if (lower.includes('wedding')) {
+      return 'Liputan dokumentasi pernikahan lengkap dengan fotografer profesional & master foto.';
+    }
+    if (lower.includes('engagement') || lower.includes('lamaran')) {
+      return 'Dokumentasi momen lamaran & pertunangan istimewa dengan edit warna profesional.';
+    }
+    if (lower.includes('graduation') || lower.includes('wisuda')) {
+      return 'Foto wisuda keluarga & solo dengan backdrop toga elegan dan cetak premium.';
+    }
+    if (lower.includes('portrait')) {
+      return 'Sesi foto portrait profesional untuk portofolio, CV, atau profil formal.';
+    }
+    if (lower.includes('pas foto')) {
+      return 'Sesi pas foto resmi untuk kebutuhan KTP, ijazah, visa, dan dokumen formal dengan hasil cetak cepat.';
+    }
+    return 'Sesi self-photo studio santai berdua atau grup kecil dengan remote shutter mandiri.';
   };
 
   return (
@@ -112,17 +136,7 @@ export function PackagesView({ onOpenWalkinModal }: PackagesViewProps) {
                   </h3>
 
                   <p className="text-xs text-neutral-500 mt-1 mb-4">
-                    {pkg.nama_paket.toLowerCase().includes('wedding')
-                      ? 'Liputan dokumentasi pernikahan lengkap dengan fotografer profesional & master foto.'
-                      : pkg.nama_paket.toLowerCase().includes('prewedding')
-                      ? 'Sesi foto prewedding eksklusif indoor studio dengan konsep tematik & lighting artistik.'
-                      : pkg.nama_paket.toLowerCase().includes('engagement')
-                      ? 'Dokumentasi momen lamaran & pertunangan istimewa dengan edit warna profesional.'
-                      : pkg.nama_paket.toLowerCase().includes('graduation')
-                      ? 'Foto wisuda keluarga & solo dengan backdrop toga elegan dan cetak premium.'
-                      : pkg.nama_paket.toLowerCase().includes('portrait')
-                      ? 'Sesi foto portrait profesional untuk portofolio, CV, atau profil formal.'
-                      : 'Sesi self-photo studio santai berdua atau grup kecil dengan remote shutter mandiri.'}
+                    {getPackageDescription(pkg.nama_paket)}
                   </p>
 
                   <div className="pt-3 border-t border-neutral-100/80">

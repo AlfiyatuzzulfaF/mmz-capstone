@@ -7,13 +7,20 @@ import type {
 } from '@/types/booking';
 import type { RowDataPacket } from 'mysql2/promise';
 
+function shiftDateIso(dateStr: string, deltaDays: number): string {
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(year, month - 1, day + deltaDays));
+  return dt.toISOString().slice(0, 10);
+}
+
 /**
  * Mengambil ringkasan 4 kartu metrik utama (KPI Scorecards) dari basis data (PRD Bab 4.2 & 5.2).
  * Kueri mengecualikan transaksi yang dibatalkan (`status_booking != 'batal'`).
+ * Akumulasi DP hanya menghitung transaksi yang sudah dibayar (`status_pembayaran != 'belum_dibayar'`).
  *
  * @param startDate Filter tanggal mulai pemotretan opsional (YYYY-MM-DD)
  * @param endDate Filter tanggal akhir pemotretan opsional (YYYY-MM-DD)
- * @returns Promise<KpiSummary> Total booking, total akumulasi DP, terkonfirmasi, dan menunggu pelunasan
+ * @returns Promise<KpiSummary> Total booking, tren real, total akumulasi DP, terkonfirmasi, dan menunggu pelunasan
  */
 export async function getKpiSummary(
   startDate?: string,
@@ -34,7 +41,7 @@ export async function getKpiSummary(
   const sql = `
     SELECT 
       COUNT(id_booking) AS total_booking,
-      COALESCE(SUM(nominal_dp), 0) AS total_dp_masuk,
+      COALESCE(SUM(CASE WHEN status_pembayaran != 'belum_dibayar' THEN nominal_dp ELSE 0 END), 0) AS total_dp_masuk,
       COUNT(CASE WHEN status_booking = 'terkonfirmasi' THEN 1 END) AS booking_terkonfirmasi,
       COUNT(CASE WHEN status_pembayaran = 'dp_diterima' THEN 1 END) AS menunggu_pelunasan
     FROM test.bookings
@@ -43,9 +50,69 @@ export async function getKpiSummary(
 
   const [rows] = await pool.query<RowDataPacket[]>(sql, params);
   const result = rows[0] || {};
+  const totalBooking = Number(result.total_booking || 0);
+
+  let totalBookingTrendPct: number | null = null;
+
+  if (startDate && endDate) {
+    const [sy, sm, sd] = startDate.split('-').map(Number);
+    const [ey, em, ed] = endDate.split('-').map(Number);
+    const rangeDays =
+      Math.round(
+        (Date.UTC(ey, em - 1, ed) - Date.UTC(sy, sm - 1, sd)) / 86400000
+      ) + 1;
+
+    if (rangeDays > 0) {
+      const prevStart = shiftDateIso(startDate, -rangeDays);
+      const prevEnd = shiftDateIso(startDate, -1);
+
+      const [prevRows] = await pool.query<RowDataPacket[]>(
+        `
+          SELECT COUNT(id_booking) AS prev_booking
+          FROM test.bookings
+          WHERE status_booking != 'batal'
+            AND tanggal_booking >= ?
+            AND tanggal_booking <= ?;
+        `,
+        [prevStart, prevEnd]
+      );
+
+      const prevBooking = Number(prevRows[0]?.prev_booking || 0);
+      if (prevBooking > 0) {
+        totalBookingTrendPct = Number(
+          (((totalBooking - prevBooking) / prevBooking) * 100).toFixed(1)
+        );
+      }
+    }
+  } else if (!startDate && !endDate) {
+    const [trendRows] = await pool.query<RowDataPacket[]>(
+      `
+        SELECT
+          COUNT(CASE WHEN DATE_FORMAT(tanggal_booking, '%Y-%m') = DATE_FORMAT(CURDATE(), '%Y-%m') THEN 1 END) AS current_month_booking,
+          COUNT(CASE WHEN DATE_FORMAT(tanggal_booking, '%Y-%m') = DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 1 MONTH), '%Y-%m') THEN 1 END) AS prev_month_booking
+        FROM test.bookings
+        WHERE status_booking != 'batal';
+      `
+    );
+
+    const currentMonthBooking = Number(
+      trendRows[0]?.current_month_booking || 0
+    );
+    const prevMonthBooking = Number(trendRows[0]?.prev_month_booking || 0);
+
+    if (prevMonthBooking > 0) {
+      totalBookingTrendPct = Number(
+        (
+          ((currentMonthBooking - prevMonthBooking) / prevMonthBooking) *
+          100
+        ).toFixed(1)
+      );
+    }
+  }
 
   return {
-    totalBooking: Number(result.total_booking || 0),
+    totalBooking,
+    totalBookingTrendPct,
     totalDpMasuk: Number(result.total_dp_masuk || 0),
     bookingTerkonfirmasi: Number(result.booking_terkonfirmasi || 0),
     menungguPelunasan: Number(result.menunggu_pelunasan || 0),

@@ -99,7 +99,15 @@ export async function getBookings(
     JOIN test.paket_layanan p ON b.id_paket = p.id_paket
     JOIN test.lokasi l ON b.id_lokasi = l.id_lokasi
     ${whereClause}
-    ORDER BY b.tanggal_booking ASC, b.jam_booking ASC;
+    ORDER BY
+      CASE
+        WHEN b.status_booking IN ('menunggu_dp', 'terkonfirmasi', 'reschedule') THEN 0
+        WHEN b.status_booking = 'selesai' THEN 1
+        ELSE 2
+      END ASC,
+      b.tanggal_booking DESC,
+      b.jam_booking DESC,
+      b.id_booking DESC;
   `;
 
   const [rows] = await pool.query<RowDataPacket[]>(sql, queryParams);

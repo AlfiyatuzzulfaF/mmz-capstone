@@ -70,6 +70,8 @@ export interface BookingListItem {
 export interface KpiSummary {
   /** Total seluruh transaksi aktif yang tidak dibatalkan */
   totalBooking: number;
+  /** Persentase perubahan total reservasi dibanding periode sebelumnya (null jika tidak ada pembanding) */
+  totalBookingTrendPct?: number | null;
   /** Total uang muka (DP) yang telah masuk ke buku kas (IDR) */
   totalDpMasuk: number;
   /** Jumlah pemesanan dengan status 'terkonfirmasi' */
