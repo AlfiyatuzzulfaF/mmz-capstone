@@ -13,6 +13,34 @@ function shiftDateIso(dateStr: string, deltaDays: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
+function getPreviousFullMonthRange(
+  startDate: string,
+  endDate: string
+): { prevStart: string; prevEnd: string } | null {
+  const startParts = startDate.split('-').map(Number);
+  const endParts = endDate.split('-').map(Number);
+  if (startParts.length !== 3 || endParts.length !== 3) return null;
+
+  const [sy, sm, sd] = startParts;
+  const [ey, em, ed] = endParts;
+  if (sy !== ey || sm !== em || sd !== 1) return null;
+
+  const lastDayOfMonth = new Date(Date.UTC(sy, sm, 0)).getUTCDate();
+  if (ed !== lastDayOfMonth) return null;
+
+  const prevYear = sm === 1 ? sy - 1 : sy;
+  const prevMonth = sm === 1 ? 12 : sm - 1;
+  const prevLastDay = new Date(Date.UTC(prevYear, prevMonth, 0)).getUTCDate();
+
+  const mm = String(prevMonth).padStart(2, '0');
+  const dd = String(prevLastDay).padStart(2, '0');
+
+  return {
+    prevStart: `${prevYear}-${mm}-01`,
+    prevEnd: `${prevYear}-${mm}-${dd}`,
+  };
+}
+
 /**
  * Mengambil ringkasan 4 kartu metrik utama (KPI Scorecards) dari basis data (PRD Bab 4.2 & 5.2).
  * Kueri mengecualikan transaksi yang dibatalkan (`status_booking != 'batal'`).
@@ -55,17 +83,28 @@ export async function getKpiSummary(
   let totalBookingTrendPct: number | null = null;
 
   if (startDate && endDate) {
-    const [sy, sm, sd] = startDate.split('-').map(Number);
-    const [ey, em, ed] = endDate.split('-').map(Number);
-    const rangeDays =
-      Math.round(
-        (Date.UTC(ey, em - 1, ed) - Date.UTC(sy, sm - 1, sd)) / 86400000
-      ) + 1;
+    const prevFullMonth = getPreviousFullMonthRange(startDate, endDate);
+    let prevStart: string | null = null;
+    let prevEnd: string | null = null;
 
-    if (rangeDays > 0) {
-      const prevStart = shiftDateIso(startDate, -rangeDays);
-      const prevEnd = shiftDateIso(startDate, -1);
+    if (prevFullMonth) {
+      prevStart = prevFullMonth.prevStart;
+      prevEnd = prevFullMonth.prevEnd;
+    } else {
+      const [sy, sm, sd] = startDate.split('-').map(Number);
+      const [ey, em, ed] = endDate.split('-').map(Number);
+      const rangeDays =
+        Math.round(
+          (Date.UTC(ey, em - 1, ed) - Date.UTC(sy, sm - 1, sd)) / 86400000
+        ) + 1;
 
+      if (rangeDays > 0) {
+        prevStart = shiftDateIso(startDate, -rangeDays);
+        prevEnd = shiftDateIso(startDate, -1);
+      }
+    }
+
+    if (prevStart && prevEnd) {
       const [prevRows] = await pool.query<RowDataPacket[]>(
         `
           SELECT COUNT(id_booking) AS prev_booking

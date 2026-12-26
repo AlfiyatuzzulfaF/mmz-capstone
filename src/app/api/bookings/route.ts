@@ -4,7 +4,6 @@ import {
   fetchOperationalBookings,
 } from '@/services/booking.service';
 import { createCalendarEvent } from '@/services/calendar.service';
-import { triggerBookingConfirmedNotification } from '@/services/notification.service';
 import {
   createBookingSchema,
   filterBookingSchema,
@@ -84,13 +83,10 @@ export async function POST(request: NextRequest) {
     // 1. Simpan pemesanan secara transaksional via BookingService
     const createdBooking = await createWalkinBooking(validatedPayload);
 
-    // 2. Sinkronisasi kalender dan notifikasi (Fire-and-forget / non-blocking)
+    // 2. Sinkronisasi kalender (Fire-and-forget / non-blocking)
+    // Walk-in datang langsung ke studio, sehingga tidak perlu mengirim notifikasi WA via n8n
     createCalendarEvent(createdBooking).catch((err) => {
       console.error('[API Calendar Error]:', err);
-    });
-
-    triggerBookingConfirmedNotification(createdBooking).catch((err) => {
-      console.error('[API Notification Error]:', err);
     });
 
     return NextResponse.json(

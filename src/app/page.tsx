@@ -11,6 +11,7 @@ import { OperationalTable } from '@/components/dashboard/operational-table';
 import { OwnerInsightCard } from '@/components/dashboard/owner-insight-card';
 import { PackagesView } from '@/components/dashboard/packages-view';
 import { RescheduleModal } from '@/components/dashboard/reschedule-modal';
+import { UpcomingSessionsBar } from '@/components/dashboard/upcoming-sessions-bar';
 import { WalkinModal } from '@/components/dashboard/walkin-modal';
 import { useNavigation } from '@/context/navigation-context';
 import type {
@@ -43,6 +44,7 @@ export default function HomePage() {
   const [topPackages, setTopPackages] = useState<TopPackageStat[]>([]);
   const [studioRatio, setStudioRatio] = useState<StudioRatioStat[]>([]);
   const [bookings, setBookings] = useState<BookingListItem[]>([]);
+  const [upcomingBookings, setUpcomingBookings] = useState<BookingListItem[]>([]);
 
   const [isLoadingKpi, setIsLoadingKpi] = useState(true);
   const [isLoadingAnalytics, setIsLoadingAnalytics] = useState(true);
@@ -78,15 +80,21 @@ export default function HomePage() {
 
         const queryString = queryParams.toString() ? `?${queryParams.toString()}` : '';
 
-        // Mengambil KPI/grafik analitik dan jadwal operasional secara paralel
-        const [kpiRes, bookingsRes] = await Promise.all([
+        // Tanggal hari ini lokal (YYYY-MM-DD) untuk jadwal foto upcoming (independen dari filter bulan)
+        const now = new Date();
+        const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+        // Mengambil KPI/grafik analitik, jadwal operasional, dan jadwal upcoming secara paralel
+        const [kpiRes, bookingsRes, upcomingRes] = await Promise.all([
           fetch(`/api/analytics${queryString}`),
           fetch(`/api/bookings${queryString}`),
+          fetch(`/api/bookings?startDate=${todayIso}`),
         ]);
 
-        const [kpiJson, bookingsJson] = await Promise.all([
+        const [kpiJson, bookingsJson, upcomingJson] = await Promise.all([
           kpiRes.json(),
           bookingsRes.json(),
+          upcomingRes.json(),
         ]);
 
         if (!isCancelled) {
@@ -103,6 +111,9 @@ export default function HomePage() {
           }
           if (bookingsJson.success && Array.isArray(bookingsJson.data)) {
             setBookings(bookingsJson.data);
+          }
+          if (upcomingJson.success && Array.isArray(upcomingJson.data)) {
+            setUpcomingBookings(upcomingJson.data);
           }
         }
       } catch (err) {
@@ -330,6 +341,14 @@ export default function HomePage() {
             isLoading={isLoadingKpi}
           />
 
+          {/* Strip/Bar Jadwal Foto Upcoming */}
+          <UpcomingSessionsBar
+            bookings={upcomingBookings}
+            isLoading={isLoadingBookings}
+            onReschedule={handleReschedule}
+            onOpenWalkinModal={handleOpenWalkin}
+          />
+
           {/* Baris Analitik Performa Studio & Owner Insight */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mt-6">
             <OwnerInsightCard
@@ -368,6 +387,14 @@ export default function HomePage() {
             onRefresh={handleRefresh}
             onOpenWalkinModal={handleOpenWalkin}
             isRefreshing={isRefreshing}
+          />
+
+          {/* Strip/Bar Jadwal Foto Upcoming */}
+          <UpcomingSessionsBar
+            bookings={upcomingBookings}
+            isLoading={isLoadingBookings}
+            onReschedule={handleReschedule}
+            onOpenWalkinModal={handleOpenWalkin}
           />
 
           {/* Tabel Operasional Jadwal Penuh */}

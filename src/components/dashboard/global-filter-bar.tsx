@@ -5,6 +5,8 @@ import type { BookingFilterParams, PaymentStatus } from '@/types/booking';
 import {
   Calendar,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Plus,
   RefreshCw,
   Sparkles,
@@ -19,34 +21,88 @@ export interface GlobalFilterBarProps {
   isRefreshing?: boolean;
 }
 
-interface DatePresetOption {
-  label: string;
-  startDate?: string;
-  endDate?: string;
+const MONTH_SHORT_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
+
+const MONTH_FULL_NAMES = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+/**
+ * Helper memformat tanggal lokal (tanpa pergeseran zona waktu UTC/WIB) ke YYYY-MM-DD.
+ */
+function formatLocalDate(year: number, monthIndex: number, day: number): string {
+  const y = String(year);
+  const m = String(monthIndex + 1).padStart(2, '0');
+  const d = String(day).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 /**
- * Helper untuk mendapatkan tanggal hari ini dalam format YYYY-MM-DD.
+ * Helper untuk mendapatkan tanggal hari ini (zona waktu lokal) dalam format YYYY-MM-DD.
  */
 function getTodayString(): string {
   const now = new Date();
-  return now.toISOString().split('T')[0];
+  return formatLocalDate(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
 /**
- * Helper untuk mendapatkan rentang bulan ini dalam format YYYY-MM-DD.
+ * Helper untuk mendapatkan rentang 1 bulan kalender penuh (tanggal 1 s.d. hari terakhir) dalam format YYYY-MM-DD.
  */
-function getCurrentMonthRange(): { start: string; end: string } {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth();
-  const firstDay = new Date(year, month, 1);
-  const lastDay = new Date(year, month + 1, 0);
-
+function getMonthRange(
+  year: number,
+  monthIndex: number
+): { start: string; end: string } {
+  const lastDay = new Date(year, monthIndex + 1, 0).getDate();
   return {
-    start: firstDay.toISOString().split('T')[0],
-    end: lastDay.toISOString().split('T')[0],
+    start: formatLocalDate(year, monthIndex, 1),
+    end: formatLocalDate(year, monthIndex, lastDay),
   };
+}
+
+/**
+ * Mendeteksi apakah rentang tanggal mewakili tepat 1 bulan kalender penuh.
+ */
+function parseFullMonthRange(
+  startDate?: string,
+  endDate?: string
+): { year: number; monthIndex: number } | null {
+  if (!startDate || !endDate) return null;
+  const startParts = startDate.split('-').map(Number);
+  const endParts = endDate.split('-').map(Number);
+  if (startParts.length !== 3 || endParts.length !== 3) return null;
+
+  const [sy, sm, sd] = startParts;
+  const [ey, em, ed] = endParts;
+  if (sy !== ey || sm !== em || sd !== 1) return null;
+
+  const expectedLastDay = new Date(sy, sm, 0).getDate();
+  if (ed !== expectedLastDay) return null;
+
+  return { year: sy, monthIndex: sm - 1 };
 }
 
 /**
@@ -64,6 +120,9 @@ export function GlobalFilterBar({
   const [openDropdown, setOpenDropdown] = useState<
     'date' | 'studio' | 'payment' | null
   >(null);
+  const [pickerYear, setPickerYear] = useState<number>(() =>
+    new Date().getFullYear()
+  );
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -84,29 +143,31 @@ export function GlobalFilterBar({
     };
   }, []);
 
-  // Opsi Preset Tanggal
-  const datePresets: DatePresetOption[] = [
-    { label: 'Semua Waktu' },
-    {
-      label: 'Hari Ini',
-      startDate: getTodayString(),
-      endDate: getTodayString(),
-    },
-    {
-      label: 'Bulan Ini',
-      startDate: getCurrentMonthRange().start,
-      endDate: getCurrentMonthRange().end,
-    },
-  ];
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonthIndex = now.getMonth();
+  const todayStr = getTodayString();
+  const currentMonthRange = getMonthRange(currentYear, currentMonthIndex);
+
+  const selectedMonth = parseFullMonthRange(filters.startDate, filters.endDate);
+  const isAllTime = !filters.startDate && !filters.endDate;
+  const isToday =
+    Boolean(filters.startDate) &&
+    filters.startDate === filters.endDate &&
+    filters.startDate === todayStr;
+  const isCurrentMonth =
+    selectedMonth !== null &&
+    selectedMonth.year === currentYear &&
+    selectedMonth.monthIndex === currentMonthIndex;
 
   // Menentukan label aktif tanggal
-  let activeDateLabel = 'Semua Tanggal';
-  if (filters.startDate && filters.endDate) {
-    if (filters.startDate === filters.endDate) {
-      activeDateLabel = 'Hari Ini';
-    } else {
-      activeDateLabel = 'Bulan Ini';
-    }
+  let activeDateLabel = 'Semua Waktu';
+  if (isToday) {
+    activeDateLabel = 'Hari Ini';
+  } else if (selectedMonth) {
+    activeDateLabel = `${MONTH_FULL_NAMES[selectedMonth.monthIndex]} ${selectedMonth.year}`;
+  } else if (filters.startDate && filters.endDate) {
+    activeDateLabel = `${filters.startDate} – ${filters.endDate}`;
   }
 
   // Menentukan label aktif lokasi
@@ -120,6 +181,14 @@ export function GlobalFilterBar({
   if (filters.paymentStatus === 'dp_diterima') activePaymentLabel = 'DP Diterima';
   if (filters.paymentStatus === 'belum_dibayar')
     activePaymentLabel = 'Menunggu Pembayaran';
+
+  const handleToggleDateDropdown = () => {
+    const nextOpen = openDropdown === 'date' ? null : 'date';
+    if (nextOpen === 'date') {
+      setPickerYear(selectedMonth ? selectedMonth.year : currentYear);
+    }
+    setOpenDropdown(nextOpen);
+  };
 
   return (
     <div
@@ -139,13 +208,11 @@ export function GlobalFilterBar({
 
       {/* Kontrol Bar Kapsul (Pill Filters & Action Buttons) */}
       <div className="flex flex-wrap items-center gap-2 relative">
-        {/* 1. Date Range Picker Pill */}
+        {/* 1. Date Range & Per-Month Picker Pill */}
         <div className="relative">
           <button
             type="button"
-            onClick={() =>
-              setOpenDropdown(openDropdown === 'date' ? null : 'date')
-            }
+            onClick={handleToggleDateDropdown}
             className="flex items-center gap-2 bg-white px-3.5 py-1.5 rounded-full border border-neutral-200/80 shadow-[0_1px_2px_rgba(0,0,0,0.03)] text-xs font-medium text-neutral-700 hover:border-neutral-300 transition-colors"
           >
             <Calendar className="w-3.5 h-3.5 text-neutral-400" />
@@ -154,27 +221,125 @@ export function GlobalFilterBar({
           </button>
 
           {openDropdown === 'date' && (
-            <div className="absolute left-0 mt-2 w-48 rounded-2xl bg-white p-1.5 shadow-lg border border-neutral-100 z-50 animate-in fade-in zoom-in-95 duration-100">
-              {datePresets.map((preset) => (
+            <div className="absolute left-0 mt-2 w-64 rounded-2xl bg-white p-2 shadow-xl border border-neutral-100 z-50 animate-in fade-in zoom-in-95 duration-100">
+              {/* Preset Cepat */}
+              <div className="space-y-0.5">
                 <button
-                  key={preset.label}
                   type="button"
                   onClick={() => {
-                    onFilterChange({
-                      startDate: preset.startDate,
-                      endDate: preset.endDate,
-                    });
+                    onFilterChange({ startDate: undefined, endDate: undefined });
                     setOpenDropdown(null);
                   }}
                   className={`w-full text-left px-3 py-2 text-xs rounded-xl font-medium transition-colors ${
-                    activeDateLabel === preset.label
+                    isAllTime
                       ? 'bg-neutral-900 text-white'
                       : 'text-neutral-700 hover:bg-neutral-100'
                   }`}
                 >
-                  {preset.label}
+                  Semua Waktu
                 </button>
-              ))}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onFilterChange({ startDate: todayStr, endDate: todayStr });
+                    setOpenDropdown(null);
+                  }}
+                  className={`w-full text-left px-3 py-2 text-xs rounded-xl font-medium transition-colors ${
+                    isToday
+                      ? 'bg-neutral-900 text-white'
+                      : 'text-neutral-700 hover:bg-neutral-100'
+                  }`}
+                >
+                  Hari Ini
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onFilterChange({
+                      startDate: currentMonthRange.start,
+                      endDate: currentMonthRange.end,
+                    });
+                    setOpenDropdown(null);
+                  }}
+                  className={`w-full text-left px-3 py-2 text-xs rounded-xl font-medium transition-colors ${
+                    isCurrentMonth
+                      ? 'bg-neutral-900 text-white'
+                      : 'text-neutral-700 hover:bg-neutral-100'
+                  }`}
+                >
+                  Bulan Ini ({MONTH_SHORT_NAMES[currentMonthIndex]} {currentYear})
+                </button>
+              </div>
+
+              {/* Pemisah & Pemilih Per Bulan */}
+              <div className="my-2 border-t border-neutral-100" />
+
+              <div className="px-1 pb-1">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] font-semibold text-neutral-500">
+                    Pilih Bulan
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label="Tahun sebelumnya"
+                      onClick={() => setPickerYear((y) => y - 1)}
+                      className="p-1 rounded-lg text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 transition-colors"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="text-xs font-bold text-neutral-800 w-10 text-center font-mono">
+                      {pickerYear}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Tahun berikutnya"
+                      onClick={() => setPickerYear((y) => y + 1)}
+                      className="p-1 rounded-lg text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 transition-colors"
+                    >
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-1">
+                  {MONTH_SHORT_NAMES.map((monthShort, monthIdx) => {
+                    const isSelected =
+                      selectedMonth !== null &&
+                      selectedMonth.year === pickerYear &&
+                      selectedMonth.monthIndex === monthIdx;
+                    const isNowMonth =
+                      pickerYear === currentYear &&
+                      monthIdx === currentMonthIndex;
+
+                    return (
+                      <button
+                        key={monthShort}
+                        type="button"
+                        onClick={() => {
+                          const range = getMonthRange(pickerYear, monthIdx);
+                          onFilterChange({
+                            startDate: range.start,
+                            endDate: range.end,
+                          });
+                          setOpenDropdown(null);
+                        }}
+                        className={`py-1.5 px-2 rounded-xl text-xs font-medium transition-colors ${
+                          isSelected
+                            ? 'bg-neutral-900 text-white shadow-sm'
+                            : isNowMonth
+                            ? 'bg-orange-50 text-orange-700 border border-orange-200/80 hover:bg-orange-100/70'
+                            : 'text-neutral-700 hover:bg-neutral-100'
+                        }`}
+                      >
+                        {monthShort}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )}
         </div>
