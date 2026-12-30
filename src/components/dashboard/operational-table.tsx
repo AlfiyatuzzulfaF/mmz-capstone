@@ -1,6 +1,7 @@
 'use client';
 
 import { StatusBadge } from '@/components/ui/status-badge';
+import { useNavigation } from '@/context/navigation-context';
 import { formatDisplayPhone, formatIndonesianDate, formatRupiah } from '@/lib/utils';
 import type { BookingListItem, BookingStatus, PaymentStatus } from '@/types/booking';
 import { normalizeIndonesianPhone } from '@/validations/booking.schema';
@@ -12,6 +13,7 @@ import {
   Loader2,
   MessageCircle,
   Search,
+  X,
   XCircle,
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
@@ -50,21 +52,23 @@ export function OperationalTable({
   onReschedule,
   onCancel,
 }: OperationalTableProps) {
-  const [searchQuery, setSearchQuery] = useState('');
+  const { globalSearchQuery, setGlobalSearchQuery } = useNavigation();
   const [updatingIds, setUpdatingIds] = useState<Record<number, boolean>>({});
 
-  // Filter client-side berdasarkan pencarian nama pelanggan, paket, atau nomor whatsapp
+  // Filter client-side berdasarkan pencarian nama pelanggan, paket, nomor whatsapp, atau ID booking
   const filteredBookings = useMemo(() => {
-    if (!searchQuery.trim()) return bookings;
-    const query = searchQuery.toLowerCase().trim();
+    if (!globalSearchQuery.trim()) return bookings;
+    const raw = globalSearchQuery.toLowerCase().trim();
+    const cleanIdQuery = raw.startsWith('#') ? raw.slice(1) : raw;
     return bookings.filter(
       (b) =>
-        b.namaCustomer.toLowerCase().includes(query) ||
-        b.namaPaket.toLowerCase().includes(query) ||
-        b.noWhatsapp.includes(query) ||
-        (b.backgroundDetail && b.backgroundDetail.toLowerCase().includes(query))
+        b.namaCustomer.toLowerCase().includes(raw) ||
+        b.namaPaket.toLowerCase().includes(raw) ||
+        b.noWhatsapp.includes(raw) ||
+        String(b.idBooking).includes(cleanIdQuery) ||
+        (b.backgroundDetail && b.backgroundDetail.toLowerCase().includes(raw))
     );
-  }, [bookings, searchQuery]);
+  }, [bookings, globalSearchQuery]);
 
   const handleStatusChange = async (
     idBooking: number,
@@ -108,11 +112,21 @@ export function OperationalTable({
           <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari pelanggan / paket..."
-            className="w-full pl-9 pr-3.5 py-1.5 text-xs bg-neutral-100/70 border border-neutral-200/60 rounded-full focus:outline-none focus:ring-2 focus:ring-neutral-900/10 focus:bg-white focus:border-neutral-300 transition-all placeholder:text-neutral-400 text-neutral-800"
+            value={globalSearchQuery}
+            onChange={(e) => setGlobalSearchQuery(e.target.value)}
+            placeholder="Cari pelanggan / paket / #ID..."
+            className="w-full pl-9 pr-8 py-1.5 text-xs bg-neutral-100/70 border border-neutral-200/60 rounded-full focus:outline-none focus:ring-2 focus:ring-neutral-900/10 focus:bg-white focus:border-neutral-300 transition-all placeholder:text-neutral-400 text-neutral-800"
           />
+          {globalSearchQuery && (
+            <button
+              type="button"
+              onClick={() => setGlobalSearchQuery('')}
+              aria-label="Hapus pencarian"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-neutral-400 hover:text-neutral-700 hover:bg-neutral-200/70 transition-colors"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -170,7 +184,7 @@ export function OperationalTable({
                       Belum ada jadwal pemotretan pada rentang tanggal ini.
                     </p>
                     <p className="text-xs text-neutral-400 mt-1">
-                      {searchQuery
+                      {globalSearchQuery
                         ? 'Coba ubah kata kunci pencarian Anda.'
                         : 'Pilih rentang tanggal lain atau tambahkan pemesanan walk-in baru.'}
                     </p>

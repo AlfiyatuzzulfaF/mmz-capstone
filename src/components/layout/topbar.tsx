@@ -2,15 +2,19 @@
 
 import type { NotificationBookingItem } from '@/app/api/notifications/route';
 import { NAV_TABS, useNavigation } from '@/context/navigation-context';
-import { formatIndonesianDate } from '@/lib/utils';
+import { formatDisplayPhone, formatIndonesianDate } from '@/lib/utils';
+import type { BookingListItem } from '@/types/booking';
 import {
+  ArrowRight,
   Bell,
   Bot,
   CalendarClock,
   CheckCheck,
+  Loader2,
   RefreshCw,
   Search,
   Store,
+  X,
 } from 'lucide-react';
 import Image from 'next/image';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -41,7 +45,7 @@ const STATUS_LABELS: Record<string, { label: string; className: string }> = {
  * Dilengkapi lonceng notifikasi real-time untuk memantau booking baru masuk (terutama dari bot WA n8n).
  */
 export function Topbar() {
-  const { activeTab, setActiveTab } = useNavigation();
+  const { activeTab, setActiveTab, setGlobalSearchQuery } = useNavigation();
 
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationBookingItem[]>([]);
@@ -52,7 +56,14 @@ export function Topbar() {
     return saved ? Number(saved) || 0 : 0;
   });
 
+  // State Quick Search Modal
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [quickSearchInput, setQuickSearchInput] = useState('');
+  const [searchBookings, setSearchBookings] = useState<BookingListItem[]>([]);
+  const [isLoadingSearch, setIsLoadingSearch] = useState(false);
+
   const dropdownRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const fetchNotifications = useCallback(async (silent = false) => {
     try {
@@ -117,6 +128,68 @@ export function Topbar() {
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isNotifOpen]);
+
+  const openQuickSearch = useCallback(async () => {
+    setIsNotifOpen(false);
+    setIsSearchOpen(true);
+    setIsLoadingSearch(true);
+    setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 30);
+
+    try {
+      const res = await fetch('/api/bookings');
+      const json = await res.json();
+      if (json.success && Array.isArray(json.data)) {
+        setSearchBookings(json.data);
+      }
+    } catch (err) {
+      console.error('Gagal memuat data untuk pencarian cepat:', err);
+    } finally {
+      setIsLoadingSearch(false);
+    }
+  }, []);
+
+  // Shortcut keyboard Ctrl+K / Cmd+K untuk buka Quick Search dan Escape untuk menutup
+  useEffect(() => {
+    const handleGlobalKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        if (isSearchOpen) {
+          setIsSearchOpen(false);
+        } else {
+          openQuickSearch();
+        }
+      } else if (event.key === 'Escape' && isSearchOpen) {
+        setIsSearchOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [isSearchOpen, openQuickSearch]);
+
+  const searchResults = useMemo(() => {
+    const q = quickSearchInput.trim().toLowerCase();
+    if (!q) return searchBookings.slice(0, 6);
+    const cleanId = q.startsWith('#') ? q.slice(1) : q;
+    return searchBookings
+      .filter(
+        (b) =>
+          b.namaCustomer.toLowerCase().includes(q) ||
+          b.noWhatsapp.includes(q) ||
+          b.namaPaket.toLowerCase().includes(q) ||
+          String(b.idBooking).includes(cleanId)
+      )
+      .slice(0, 8);
+  }, [searchBookings, quickSearchInput]);
+
+  const handleApplySearchToTable = (queryText: string) => {
+    setGlobalSearchQuery(queryText);
+    setActiveTab('jadwal');
+    setIsSearchOpen(false);
+    setQuickSearchInput('');
+  };
 
   // Hitung jumlah notifikasi belum dibaca (prioritas booking baru dari n8n atau ID lebih baru dari lastSeenId)
   const unreadCount = useMemo(() => {
@@ -207,12 +280,12 @@ export function Topbar() {
 
         {/* Utilitas Kanan: Pencarian, Notifikasi, dan Avatar Staf */}
         <div className="flex items-center gap-2">
-          {/* Tombol Pencarian Cepat -> arahkan ke Tab Jadwal */}
+          {/* Tombol Pencarian Cepat (Quick Search Modal, Ctrl+K) */}
           <button
             type="button"
-            onClick={() => setActiveTab('jadwal')}
+            onClick={openQuickSearch}
             aria-label="Cari reservasi atau pelanggan"
-            title="Cari di Jadwal Sesi"
+            title="Cari cepat (Ctrl+K)"
             className="flex h-9 w-9 items-center justify-center rounded-full bg-neutral-100 text-neutral-600 transition-colors hover:bg-neutral-200 hover:text-neutral-900"
           >
             <Search className="h-4 w-4" />
@@ -405,6 +478,117 @@ export function Topbar() {
           );
         })}
       </div>
+
+      {/* Modal Pencarian Cepat (Quick Search) */}
+      {isSearchOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-sm flex items-start justify-center pt-16 sm:pt-24 px-4 animate-in fade-in duration-150"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsSearchOpen(false);
+          }}
+        >
+          <div className="w-full max-w-lg rounded-3xl bg-white border border-neutral-200/80 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150">
+            {/* Input Pencarian */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (quickSearchInput.trim()) {
+                  handleApplySearchToTable(quickSearchInput.trim());
+                } else if (searchResults[0]) {
+                  handleApplySearchToTable(searchResults[0].namaCustomer);
+                }
+              }}
+              className="flex items-center gap-2.5 px-4 py-3.5 border-b border-neutral-100"
+            >
+              <Search className="w-4 h-4 text-neutral-400 shrink-0" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={quickSearchInput}
+                onChange={(e) => setQuickSearchInput(e.target.value)}
+                placeholder="Cari nama customer, no WhatsApp, paket, atau #ID..."
+                className="flex-1 text-sm text-neutral-900 placeholder:text-neutral-400 bg-transparent focus:outline-none"
+              />
+              {quickSearchInput && (
+                <button
+                  type="button"
+                  onClick={() => setQuickSearchInput('')}
+                  className="p-1 rounded-full text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsSearchOpen(false)}
+                className="px-2 py-0.5 rounded-lg bg-neutral-100 text-[10px] font-semibold text-neutral-500 hover:bg-neutral-200"
+              >
+                ESC
+              </button>
+            </form>
+
+            {/* Daftar Hasil */}
+            <div className="max-h-80 overflow-y-auto divide-y divide-neutral-100">
+              {isLoadingSearch ? (
+                <div className="py-8 flex items-center justify-center gap-2 text-xs text-neutral-400">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Memuat data reservasi...</span>
+                </div>
+              ) : searchResults.length === 0 ? (
+                <div className="py-8 text-center text-xs text-neutral-400">
+                  Tidak ditemukan reservasi untuk &quot;{quickSearchInput}&quot;.
+                </div>
+              ) : (
+                searchResults.map((item) => {
+                  const statusMeta = STATUS_LABELS[item.statusBooking] ?? {
+                    label: item.statusBooking === 'batal' ? 'Batal' : item.statusBooking,
+                    className: 'bg-rose-50 text-rose-700 border-rose-200/80',
+                  };
+
+                  return (
+                    <button
+                      key={item.idBooking}
+                      type="button"
+                      onClick={() => handleApplySearchToTable(item.namaCustomer)}
+                      className="w-full text-left px-4 py-3 hover:bg-neutral-50 transition-colors flex items-center justify-between gap-3 group"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold text-neutral-900 truncate group-hover:text-orange-600 transition-colors">
+                            {item.namaCustomer}
+                          </span>
+                          <span className="text-[10px] font-mono text-neutral-400">
+                            #{item.idBooking}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold border ${statusMeta.className}`}
+                          >
+                            {statusMeta.label}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-neutral-500 truncate mt-0.5">
+                          {item.namaPaket} · {item.studio} · {formatIndonesianDate(item.tanggalBooking)} ({item.jamBooking.slice(0, 5)})
+                        </p>
+                        <p className="text-[10px] text-neutral-400 font-mono">
+                          {formatDisplayPhone(item.noWhatsapp)}
+                        </p>
+                      </div>
+
+                      <ArrowRight className="w-3.5 h-3.5 text-neutral-300 group-hover:text-neutral-700 shrink-0 transition-colors" />
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Footer Info */}
+            <div className="px-4 py-2.5 border-t border-neutral-100 bg-neutral-50/70 flex items-center justify-between text-[11px] text-neutral-400">
+              <span>Klik hasil untuk langsung filter di Jadwal Sesi</span>
+              <span className="font-mono text-[10px]">Ctrl + K</span>
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 }
