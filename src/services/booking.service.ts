@@ -50,6 +50,35 @@ export class BookingDomainError extends Error {
   }
 }
 
+const RESCHEDULE_TAG = '[Dijadwal Ulang]';
+
+/**
+ * Mendapatkan tanggal hari ini dalam zona waktu WIB (Asia/Jakarta) berformat YYYY-MM-DD.
+ */
+function getTodayIsoWib(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+/**
+ * Menormalisasi nilai tanggal dari database (Date | string) ke format YYYY-MM-DD.
+ */
+function normalizeDateIso(value: Date | string): string {
+  if (typeof value === 'string') {
+    return value.split('T')[0];
+  }
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(value);
+}
+
 /**
  * Mengkalkulasi jam selesai sesi secara otomatis berdasarkan jam mulai dan durasi menit paket.
  *
@@ -191,7 +220,7 @@ export async function createWalkinBooking(
     );
   }
 
-  // Tentukan status pembayaran awal berdasarkan DP
+  // Tentukan status pembayaran & status sesi awal secara sinkron berdasarkan DP
   const hargaPaket = Number(pkg.harga || 0);
   let statusPembayaran: PaymentStatus = 'belum_dibayar';
   if (validated.nominal_dp >= hargaPaket && hargaPaket > 0) {
@@ -199,6 +228,9 @@ export async function createWalkinBooking(
   } else if (validated.nominal_dp > 0) {
     statusPembayaran = 'dp_diterima';
   }
+
+  const initialBookingStatus: 'menunggu_dp' | 'terkonfirmasi' =
+    statusPembayaran === 'belum_dibayar' ? 'menunggu_dp' : 'terkonfirmasi';
 
   // 5. Eksekusi transaksi database terkelola (ACID)
   const conn = await pool.getConnection();
@@ -216,7 +248,7 @@ export async function createWalkinBooking(
       jam_selesai: endTime,
       nominal_dp: validated.nominal_dp,
       status_pembayaran: statusPembayaran,
-      status_booking: 'terkonfirmasi',
+      status_booking: initialBookingStatus,
       catatan: validated.catatan ?? null,
     });
 
@@ -294,6 +326,10 @@ export async function settlePayment(
 
 /**
  * Memperbarui status pembayaran dan/atau status sesi foto dari dropdown tabel operasional.
+ * Menjaga sinkronisasi otomatis antara status pembayaran dan status sesi:
+ * - belum_dibayar -> status sesi menunggu_dp (tidak bisa terkonfirmasi/selesai)
+ * - dp_diterima / lunas -> status sesi menunggu_dp otomatis dipromosikan ke terkonfirmasi
+ * - batal -> ditolak jika sudah lunas, sudah selesai, atau tanggal sesi sudah lewat
  */
 export async function updateBookingStatus(
   idBooking: number,
@@ -312,10 +348,75 @@ export async function updateBookingStatus(
     );
   }
 
-  const targetBookingStatus = payload.status_booking ?? booking.status_booking;
-  const targetPaymentStatus = payload.status_pembayaran ?? booking.status_pembayaran;
+  const nextFields: {
+    status_pembayaran?: PaymentStatus;
+    status_booking?: BookingStatus;
+  } = { ...payload };
 
-  if (targetBookingStatus === 'batal' && payload.status_pembayaran === 'lunas') {
+  const currentPayment = booking.status_pembayaran;
+  const currentBooking = booking.status_booking;
+
+  // Kunci perubahan pembayaran jika sesi sudah Selesai atau Batal
+  if (
+    nextFields.status_pembayaran !== undefined &&
+    (currentBooking === 'selesai' || currentBooking === 'batal')
+  ) {
+    throw new BookingDomainError(
+      'Status pembayaran tidak dapat diubah karena sesi sudah selesai atau dibatalkan.',
+      'INVALID_STATUS',
+      400
+    );
+  }
+
+  // 1. Sinkronisasi aman: jika pembayaran dikembalikan ke belum_dibayar, sesi aktif kembali ke menunggu_dp.
+  //    Sebaliknya, saat pembayaran diubah ke dp_diterima / lunas, status_booking TIDAK otomatis jadi terkonfirmasi
+  //    agar admin memverifikasi bukti transfer & mutasi m-banking lalu mengubah ke terkonfirmasi secara manual.
+  if (nextFields.status_pembayaran === 'belum_dibayar' && nextFields.status_booking === undefined) {
+    if (currentBooking !== 'batal') {
+      nextFields.status_booking = 'menunggu_dp';
+    }
+  }
+
+  // 1b. Saat sesi ditandai Selesai dari DP Diterima, otomatis promosikan pembayaran menjadi Lunas
+  if (
+    nextFields.status_booking === 'selesai' &&
+    currentPayment === 'dp_diterima' &&
+    nextFields.status_pembayaran === undefined
+  ) {
+    nextFields.status_pembayaran = 'lunas';
+  }
+
+  const targetBookingStatus = nextFields.status_booking ?? currentBooking;
+  const targetPaymentStatus = nextFields.status_pembayaran ?? currentPayment;
+
+  // 2. Validasi aturan pembatalan (Lunas / Selesai / Tanggal sudah lewat tidak boleh dibatalkan)
+  if (targetBookingStatus === 'batal' && currentBooking !== 'batal') {
+    if (targetPaymentStatus === 'lunas' || currentPayment === 'lunas') {
+      throw new BookingDomainError(
+        'Pemesanan yang sudah Lunas tidak dapat dibatalkan.',
+        'CANNOT_CANCEL_PAID',
+        400
+      );
+    }
+    if (currentBooking === 'selesai') {
+      throw new BookingDomainError(
+        'Pemesanan yang sudah selesai tidak dapat dibatalkan.',
+        'INVALID_STATUS',
+        400
+      );
+    }
+    const bookingDateStr = normalizeDateIso(booking.tanggal_booking);
+    if (bookingDateStr < getTodayIsoWib()) {
+      throw new BookingDomainError(
+        'Pemesanan yang tanggalnya sudah lewat tidak dapat dibatalkan.',
+        'PAST_DATE_LOCKED',
+        400
+      );
+    }
+  }
+
+  // 3. Validasi konsistensi kombinasi status pembayaran & status sesi
+  if (targetBookingStatus === 'batal' && nextFields.status_pembayaran === 'lunas') {
     throw new BookingDomainError(
       'Pemesanan yang dibatalkan tidak dapat ditandai Lunas.',
       'INVALID_STATUS',
@@ -323,20 +424,18 @@ export async function updateBookingStatus(
     );
   }
 
-  if (targetBookingStatus === 'menunggu_dp' && targetPaymentStatus === 'lunas') {
-    if (payload.status_pembayaran === 'lunas' && !payload.status_booking) {
-      // Otomatis promosikan menunggu_dp -> terkonfirmasi saat pembayaran diubah ke Lunas
-      payload.status_booking = 'terkonfirmasi';
-    } else {
-      throw new BookingDomainError(
-        'Status Menunggu DP tidak dapat dipasangkan dengan status pembayaran Lunas.',
-        'INVALID_STATUS',
-        400
-      );
-    }
+  if (
+    targetPaymentStatus === 'belum_dibayar' &&
+    (targetBookingStatus === 'terkonfirmasi' || targetBookingStatus === 'selesai')
+  ) {
+    throw new BookingDomainError(
+      'Status Terkonfirmasi atau Selesai hanya berlaku setelah DP diterima atau Lunas.',
+      'INVALID_STATUS',
+      400
+    );
   }
 
-  const updated = await updateBookingStatusesRepo(idBooking, payload);
+  const updated = await updateBookingStatusesRepo(idBooking, nextFields);
   if (!updated) {
     throw new BookingDomainError(
       'Gagal memperbarui status reservasi di basis data.',
@@ -416,10 +515,19 @@ export async function rescheduleBooking(
     );
   }
 
-  if (booking.status_booking === 'batal') {
+  if (booking.status_booking === 'batal' || booking.status_booking === 'selesai') {
     throw new BookingDomainError(
-      'Pemesanan yang telah dibatalkan tidak dapat diatur ulang jadwalnya.',
+      'Pemesanan yang telah dibatalkan atau selesai tidak dapat diatur ulang jadwalnya.',
       'INVALID_STATUS',
+      400
+    );
+  }
+
+  const currentDateStr = normalizeDateIso(booking.tanggal_booking);
+  if (currentDateStr < getTodayIsoWib()) {
+    throw new BookingDomainError(
+      'Pemesanan yang tanggalnya sudah lewat tidak dapat diatur ulang jadwalnya.',
+      'PAST_DATE_LOCKED',
       400
     );
   }
@@ -456,12 +564,20 @@ export async function rescheduleBooking(
     );
   }
 
+  // Pertahankan status_booking asli & tambahkan penanda [Dijadwal Ulang] di catatan
+  const baseNote = (catatan ?? booking.background_detail ?? '').trim();
+  const taggedNote = baseNote.includes(RESCHEDULE_TAG)
+    ? baseNote
+    : baseNote
+    ? `${RESCHEDULE_TAG} ${baseNote}`
+    : RESCHEDULE_TAG;
+
   const updated = await rescheduleRepo(
     idBooking,
     newDate,
     startTime,
     endTime,
-    catatan ?? booking.background_detail
+    taggedNote
   );
 
   if (!updated) {
@@ -499,6 +615,31 @@ export async function cancelBooking(
     throw new BookingDomainError(
       'Pemesanan ini sudah berstatus dibatalkan.',
       'ALREADY_CANCELED',
+      400
+    );
+  }
+
+  if (booking.status_pembayaran === 'lunas') {
+    throw new BookingDomainError(
+      'Pemesanan yang sudah Lunas tidak dapat dibatalkan.',
+      'CANNOT_CANCEL_PAID',
+      400
+    );
+  }
+
+  if (booking.status_booking === 'selesai') {
+    throw new BookingDomainError(
+      'Pemesanan yang sudah selesai tidak dapat dibatalkan.',
+      'INVALID_STATUS',
+      400
+    );
+  }
+
+  const bookingDateStr = normalizeDateIso(booking.tanggal_booking);
+  if (bookingDateStr < getTodayIsoWib()) {
+    throw new BookingDomainError(
+      'Pemesanan yang tanggalnya sudah lewat tidak dapat dibatalkan.',
+      'PAST_DATE_LOCKED',
       400
     );
   }

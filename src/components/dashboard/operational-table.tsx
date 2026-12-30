@@ -7,6 +7,7 @@ import { normalizeIndonesianPhone } from '@/validations/booking.schema';
 import {
   Calendar,
   CalendarX2,
+  CheckCircle2,
   ChevronDown,
   Loader2,
   MessageCircle,
@@ -32,13 +33,15 @@ const PAYMENT_SELECT_STYLES: Record<PaymentStatus, string> = {
   belum_dibayar: 'bg-neutral-100 border-neutral-200 text-neutral-600',
 };
 
-const BOOKING_SELECT_STYLES: Record<BookingStatus, string> = {
-  terkonfirmasi: 'bg-blue-50 border-blue-200/80 text-blue-700',
-  selesai: 'bg-emerald-50 border-emerald-200/80 text-emerald-700',
-  reschedule: 'bg-purple-50 border-purple-200/80 text-purple-700',
-  batal: 'bg-rose-50 border-rose-200/80 text-rose-700',
-  menunggu_dp: 'bg-neutral-100 border-neutral-200 text-neutral-600',
-};
+const RESCHEDULE_TAG = '[Dijadwal Ulang]';
+
+function getLocalTodayIso(): string {
+  const now = new Date();
+  const y = String(now.getFullYear());
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 export function OperationalTable({
   bookings,
@@ -84,6 +87,8 @@ export function OperationalTable({
     if (!timeStr) return '';
     return timeStr.slice(0, 5);
   };
+
+  const todayStr = getLocalTodayIso();
 
   return (
     <div className="bg-white rounded-3xl p-4 sm:p-6 border border-neutral-100/90 shadow-[0_4px_20px_-2px_rgba(0,0,0,0.03)] mt-6">
@@ -189,6 +194,59 @@ export function OperationalTable({
                     ? 'belum_dibayar'
                     : booking.statusPembayaran;
 
+                const isUnpaid = effectivePaymentStatus === 'belum_dibayar';
+                const isPaidFull = effectivePaymentStatus === 'lunas';
+                const isPastDate = booking.tanggalBooking < todayStr;
+                const isConfirmed =
+                  booking.statusBooking === 'terkonfirmasi' ||
+                  booking.statusBooking === 'reschedule';
+                const canComplete =
+                  !isCanceled && !isCompleted && !isUnpaid && isConfirmed && !isUpdating;
+                const canCancel =
+                  !isCanceled && !isCompleted && !isPaidFull && !isPastDate && !isUpdating;
+                const canReschedule = !isCanceled && !isCompleted && !isPastDate && !isUpdating;
+
+                const isRescheduled =
+                  !isCanceled &&
+                  !isCompleted &&
+                  (booking.statusBooking === 'reschedule' ||
+                    Boolean(booking.backgroundDetail?.includes(RESCHEDULE_TAG)));
+                const cleanedNote = booking.backgroundDetail
+                  ? booking.backgroundDetail.replace(RESCHEDULE_TAG, '').trim()
+                  : '';
+
+                // Nilai dropdown status verifikasi aktif: menunggu_dp atau terkonfirmasi
+                const activeVerifyStatus: 'menunggu_dp' | 'terkonfirmasi' =
+                  booking.statusBooking === 'menunggu_dp' ? 'menunggu_dp' : 'terkonfirmasi';
+
+                const completeDisabledReason = isCompleted
+                  ? 'Sesi pemotretan sudah selesai'
+                  : isCanceled
+                  ? 'Pemesanan sudah dibatalkan'
+                  : isUnpaid
+                  ? 'Ubah pembayaran ke DP Diterima atau Lunas terlebih dulu'
+                  : !isConfirmed
+                  ? 'Konfirmasi booking dulu setelah cek bukti transfer / m-banking'
+                  : 'Tandai Sesi Selesai (otomatis Lunas)';
+
+                const cancelDisabledReason = isCanceled
+                  ? 'Pemesanan sudah dibatalkan'
+                  : isCompleted
+                  ? 'Pemesanan sudah selesai'
+                  : isPaidFull
+                  ? 'Pemesanan sudah Lunas tidak dapat dibatalkan'
+                  : isPastDate
+                  ? 'Tanggal sesi sudah lewat, tidak dapat dibatalkan'
+                  : 'Batalkan Booking';
+
+                const rescheduleDisabledReason = isCanceled
+                  ? 'Pemesanan sudah dibatalkan'
+                  : isCompleted
+                  ? 'Pemesanan sudah selesai'
+                  : isPastDate
+                  ? 'Tanggal sesi sudah lewat, tidak dapat diatur ulang'
+                  : 'Reschedule Jadwal';
+
                 return (
                   <tr
                     key={booking.idBooking}
@@ -233,9 +291,9 @@ export function OperationalTable({
                       </div>
                       <div
                         className="text-xs text-neutral-500 truncate mt-0.5"
-                        title={booking.backgroundDetail || '-'}
+                        title={cleanedNote || '-'}
                       >
-                        {booking.backgroundDetail ? `Catatan: ${booking.backgroundDetail}` : '-'}
+                        {cleanedNote ? `Catatan: ${cleanedNote}` : '-'}
                       </div>
                     </td>
 
@@ -248,7 +306,7 @@ export function OperationalTable({
                         <select
                           aria-label={`Status pembayaran ${booking.namaCustomer}`}
                           value={effectivePaymentStatus}
-                          disabled={isCanceled || isUpdating}
+                          disabled={isCanceled || isCompleted || isUpdating}
                           onChange={(e) =>
                             handleStatusChange(booking.idBooking, {
                               statusPembayaran: e.target.value as PaymentStatus,
@@ -270,49 +328,82 @@ export function OperationalTable({
                       </div>
                     </td>
 
-                    {/* 5. Dropdown Status Sesi Foto */}
+                    {/* 5. Status Sesi Foto: Dropdown Verifikasi (Menunggu DP / Terkonfirmasi) saat aktif, Badge Bersih saat Selesai / Batal */}
                     <td className="py-3.5 px-3 whitespace-nowrap">
-                      <div className="relative inline-flex items-center">
-                        <select
-                          aria-label={`Status sesi ${booking.namaCustomer}`}
-                          value={booking.statusBooking}
-                          disabled={isCanceled || isUpdating}
-                          onChange={(e) =>
-                            handleStatusChange(booking.idBooking, {
-                              statusBooking: e.target.value as BookingStatus,
-                            })
-                          }
-                          className={`appearance-none pl-2.5 pr-6 py-1 rounded-full text-xs font-medium border cursor-pointer focus:outline-none focus:ring-2 focus:ring-neutral-900/10 transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
-                            BOOKING_SELECT_STYLES[booking.statusBooking]
-                          }`}
-                        >
-                          <option value="menunggu_dp" disabled={effectivePaymentStatus === 'lunas'}>
-                            Menunggu DP
-                          </option>
-                          <option value="terkonfirmasi">Terkonfirmasi</option>
-                          <option value="selesai">Selesai</option>
-                          <option value="reschedule">Reschedule</option>
-                          <option value="batal">Batal</option>
-                        </select>
-                        {isUpdating ? (
-                          <Loader2 className="w-3 h-3 animate-spin absolute right-2 pointer-events-none opacity-70" />
+                      <div className="flex flex-col items-start gap-1">
+                        {isCanceled || isCompleted ? (
+                          <StatusBadge
+                            variant="booking"
+                            status={isCanceled ? 'batal' : 'selesai'}
+                          />
                         ) : (
-                          <ChevronDown className="w-3 h-3 absolute right-2 pointer-events-none opacity-70" />
+                          <div className="relative inline-flex items-center">
+                            <select
+                              aria-label={`Status konfirmasi ${booking.namaCustomer}`}
+                              value={activeVerifyStatus}
+                              disabled={isUpdating}
+                              onChange={(e) =>
+                                handleStatusChange(booking.idBooking, {
+                                  statusBooking: e.target.value as BookingStatus,
+                                })
+                              }
+                              className={`appearance-none pl-2.5 pr-6 py-1 rounded-full text-xs font-medium border cursor-pointer focus:outline-none focus:ring-2 focus:ring-neutral-900/10 transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
+                                activeVerifyStatus === 'terkonfirmasi'
+                                  ? 'bg-blue-50 border-blue-200/80 text-blue-700'
+                                  : !isUnpaid
+                                  ? 'bg-amber-50 border-amber-200/80 text-amber-700'
+                                  : 'bg-neutral-100 border-neutral-200 text-neutral-600'
+                              }`}
+                            >
+                              <option value="menunggu_dp">
+                                {!isUnpaid ? 'Menunggu Verifikasi' : 'Menunggu DP'}
+                              </option>
+                              <option value="terkonfirmasi" disabled={isUnpaid}>
+                                Terkonfirmasi
+                              </option>
+                            </select>
+                            {isUpdating ? (
+                              <Loader2 className="w-3 h-3 animate-spin absolute right-2 pointer-events-none opacity-70" />
+                            ) : (
+                              <ChevronDown className="w-3 h-3 absolute right-2 pointer-events-none opacity-70" />
+                            )}
+                          </div>
+                        )}
+
+                        {isRescheduled && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 text-purple-700 border border-purple-200/80">
+                            Dijadwal Ulang
+                          </span>
                         )}
                       </div>
                     </td>
 
-                    {/* 6. Aksi Ringkas (Reschedule & Batalkan) */}
+                    {/* 6. Aksi Ringkas (Tandai Selesai, Reschedule, Batalkan) */}
                     <td className="py-3.5 px-3 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1">
                         <button
                           type="button"
-                          title={
-                            isCanceled || isCompleted
-                              ? 'Pemesanan tidak dapat diatur ulang'
-                              : 'Reschedule Jadwal'
+                          title={completeDisabledReason}
+                          disabled={!canComplete}
+                          onClick={() =>
+                            handleStatusChange(booking.idBooking, {
+                              statusBooking: 'selesai',
+                              statusPembayaran: 'lunas',
+                            })
                           }
-                          disabled={isCanceled || isCompleted}
+                          className="p-1.5 rounded-full text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                        >
+                          {isUpdating ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="w-4 h-4" />
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          title={rescheduleDisabledReason}
+                          disabled={!canReschedule}
                           onClick={() => onReschedule?.(booking)}
                           className="p-1.5 rounded-full text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 transition-colors disabled:opacity-30 disabled:pointer-events-none"
                         >
@@ -321,12 +412,8 @@ export function OperationalTable({
 
                         <button
                           type="button"
-                          title={
-                            isCanceled || isCompleted
-                              ? 'Pemesanan tidak dapat dibatalkan'
-                              : 'Batalkan Booking'
-                          }
-                          disabled={isCanceled || isCompleted}
+                          title={cancelDisabledReason}
+                          disabled={!canCancel}
                           onClick={() => onCancel?.(booking)}
                           className="p-1.5 rounded-full text-neutral-400 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-30 disabled:pointer-events-none"
                         >

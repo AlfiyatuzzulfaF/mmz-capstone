@@ -221,11 +221,19 @@ export function UpcomingSessionsBar({
 
                 {/* Baris Bawah: Status + Aksi Cepat */}
                 <div className="flex items-center justify-between gap-2 pt-2 border-t border-neutral-200/60">
-                  <StatusBadge
-                    variant="booking"
-                    status={session.statusBooking}
-                    className="text-[10px] px-2 py-0.5"
-                  />
+                  {session.statusBooking === 'menunggu_dp' &&
+                  session.statusPembayaran !== 'belum_dibayar' ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full font-medium whitespace-nowrap text-[10px] px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-200/80">
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                      Menunggu Verifikasi
+                    </span>
+                  ) : (
+                    <StatusBadge
+                      variant="booking"
+                      status={session.statusBooking}
+                      className="text-[10px] px-2 py-0.5"
+                    />
+                  )}
 
                   <div className="flex items-center gap-1">
                     <a

@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS `bookings` (
   `jam_selesai` TIME NOT NULL COMMENT 'Waktu Berakhir Sesi (HH:mm)',
   `nominal_dp` DECIMAL(12, 2) NOT NULL DEFAULT 0.00 COMMENT 'Nominal Uang Muka Diterima (IDR)',
   `status_pembayaran` ENUM('belum_dibayar', 'dp_diterima', 'lunas') NOT NULL DEFAULT 'belum_dibayar' COMMENT 'Status Pembayaran Kasir',
-  `status_booking` ENUM('menunggu_dp', 'terkonfirmasi', 'batal', 'reschedule') NOT NULL DEFAULT 'menunggu_dp' COMMENT 'Status Reservasi',
+  `status_booking` ENUM('menunggu_dp', 'terkonfirmasi', 'selesai', 'batal', 'reschedule') NOT NULL DEFAULT 'menunggu_dp' COMMENT 'Status Reservasi',
   `id_event_calendar` VARCHAR(255) NULL COMMENT 'ID Referensi Event Google Calendar API',
   `catatan` TEXT NULL COMMENT 'Detail Variasi Background & Permintaan Khusus',
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

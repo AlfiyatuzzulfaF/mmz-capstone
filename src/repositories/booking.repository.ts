@@ -342,13 +342,13 @@ export async function updateBookingStatuses(
 }
 
 /**
- * Memperbarui jadwal sesi pemesanan (Reschedule) dan mencatat status 'reschedule' (PRD Bab 4.4).
+ * Memperbarui jadwal sesi pemesanan (Reschedule) tanpa menimpa status_booking aslinya (PRD Bab 4.4).
  *
  * @param id ID booking
  * @param newDate Tanggal pemotretan baru (YYYY-MM-DD)
  * @param newStart Jam mulai baru (HH:mm)
  * @param newEnd Jam selesai baru (HH:mm)
- * @param catatan Catatan tambahan opsional
+ * @param catatan Catatan tambahan opsional (memuat penanda [Dijadwal Ulang])
  * @returns Promise<boolean> True jika jadwal berhasil diperbarui
  */
 export async function rescheduleBooking(
@@ -363,7 +363,6 @@ export async function rescheduleBooking(
     SET tanggal_booking = ?,
         jam_booking = ?,
         jam_selesai = ?,
-        status_booking = 'reschedule',
         catatan = COALESCE(?, catatan),
         updated_at = CURRENT_TIMESTAMP 
     WHERE id_booking = ?;

@@ -6,7 +6,7 @@ import { Clock, Plus } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 
 export interface PackagesViewProps {
-  onOpenWalkinModal: () => void;
+  onOpenWalkinModal: (defaultPackageId?: number) => void;
 }
 
 export function PackagesView({ onOpenWalkinModal }: PackagesViewProps) {
@@ -86,7 +86,7 @@ export function PackagesView({ onOpenWalkinModal }: PackagesViewProps) {
 
         <button
           type="button"
-          onClick={onOpenWalkinModal}
+          onClick={() => onOpenWalkinModal()}
           className="flex items-center gap-1.5 bg-neutral-900 hover:bg-neutral-800 active:scale-95 text-white px-4 py-1.5 rounded-full text-xs font-medium shadow-sm transition-all whitespace-nowrap self-start sm:self-auto"
         >
           <Plus className="w-3.5 h-3.5" />
@@ -152,7 +152,7 @@ export function PackagesView({ onOpenWalkinModal }: PackagesViewProps) {
                 <div className="mt-6 pt-4 border-t border-neutral-100/80">
                   <button
                     type="button"
-                    onClick={onOpenWalkinModal}
+                    onClick={() => onOpenWalkinModal(pkg.id_paket)}
                     className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-2xl bg-neutral-900 hover:bg-neutral-800 active:scale-95 text-white text-xs font-semibold shadow-sm transition-all"
                   >
                     <Plus className="w-3.5 h-3.5" />

@@ -16,8 +16,22 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 export interface WalkinModalProps {
   isOpen: boolean;
+  defaultPackageId?: number | null;
   onClose: () => void;
   onSuccess: (message: string) => void;
+}
+
+function getLocalTodayIso(): string {
+  const now = new Date();
+  const y = String(now.getFullYear());
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getDefaultDpForPrice(price: number): number {
+  if (price > 0 && price < 50000) return price;
+  return 50000;
 }
 
 const DEFAULT_PACKAGES: Array<Omit<PaketLayananRow, 'status_aktif'> & { status_aktif: number }> = [
@@ -27,7 +41,12 @@ const DEFAULT_PACKAGES: Array<Omit<PaketLayananRow, 'status_aktif'> & { status_a
   { id_paket: 7, nama_paket: 'Pas Foto', durasi_menit: 15, harga: 17000, status_aktif: 1 },
 ];
 
-export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
+export function WalkinModal({
+  isOpen,
+  defaultPackageId = null,
+  onClose,
+  onSuccess,
+}: WalkinModalProps) {
   // Master paket layanan
   const [packages, setPackages] = useState(DEFAULT_PACKAGES);
 
@@ -35,9 +54,9 @@ export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
   const [namaCustomer, setNamaCustomer] = useState('');
   const [noWhatsapp, setNoWhatsapp] = useState('');
   const [idLokasi, setIdLokasi] = useState<1 | 2>(1);
-  const [idPaket, setIdPaket] = useState<number>(1);
+  const [idPaket, setIdPaket] = useState<number>(defaultPackageId ?? 1);
   const [tanggalBooking, setTanggalBooking] = useState<string>(() => {
-    return new Date().toISOString().split('T')[0];
+    return getLocalTodayIso();
   });
   const [jamBooking, setJamBooking] = useState('10:00');
   const [nominalDp, setNominalDp] = useState<number>(50000);
@@ -73,11 +92,26 @@ export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
     onClose();
   }, [resetForm, onClose]);
 
-  // Ambil data paket aktif dari backend saat modal dibuka
+  // Ambil data paket aktif dari backend saat modal dibuka & otomatis pilih defaultPackageId jika ada
   useEffect(() => {
     if (!isOpen) return;
 
     let isCancelled = false;
+
+    const applySelectedPackage = (
+      list: Array<Omit<PaketLayananRow, 'status_aktif'> & { status_aktif: number }>
+    ) => {
+      const targetPkg =
+        (defaultPackageId
+          ? list.find((p) => p.id_paket === defaultPackageId)
+          : undefined) || list[0];
+      if (!targetPkg) return;
+
+      setIdPaket(targetPkg.id_paket);
+      const dp = getDefaultDpForPrice(Number(targetPkg.harga));
+      setNominalDp(dp);
+      setNominalDpText(new Intl.NumberFormat('id-ID').format(dp));
+    };
 
     async function fetchPackages() {
       try {
@@ -85,10 +119,15 @@ export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
         const json = await res.json();
         if (!isCancelled && json.success && Array.isArray(json.data) && json.data.length > 0) {
           setPackages(json.data);
-          setIdPaket(json.data[0].id_paket);
+          applySelectedPackage(json.data);
+        } else if (!isCancelled) {
+          applySelectedPackage(DEFAULT_PACKAGES);
         }
       } catch (err) {
         console.warn('Gagal memuat katalog paket via API, menggunakan default.', err);
+        if (!isCancelled) {
+          applySelectedPackage(DEFAULT_PACKAGES);
+        }
       }
     }
 
@@ -97,7 +136,7 @@ export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
     return () => {
       isCancelled = true;
     };
-  }, [isOpen]);
+  }, [isOpen, defaultPackageId]);
 
   // Handle tombol Escape keyboard
   useEffect(() => {
@@ -249,7 +288,7 @@ export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
     }
   };
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getLocalTodayIso();
 
   return (
     <div
@@ -383,7 +422,19 @@ export function WalkinModal({ isOpen, onClose, onSuccess }: WalkinModalProps) {
             </label>
             <select
               value={idPaket}
-              onChange={(e) => setIdPaket(Number(e.target.value))}
+              onChange={(e) => {
+                const nextId = Number(e.target.value);
+                setIdPaket(nextId);
+                const nextPkg = packages.find((p) => p.id_paket === nextId);
+                if (nextPkg) {
+                  const nextPrice = Number(nextPkg.harga);
+                  const suggestedDp = getDefaultDpForPrice(nextPrice);
+                  if (nominalDp > nextPrice || nominalDp === 50000 || nominalDp === 17000) {
+                    setNominalDp(suggestedDp);
+                    setNominalDpText(new Intl.NumberFormat('id-ID').format(suggestedDp));
+                  }
+                }
+              }}
               className="w-full px-3.5 py-2 text-xs bg-neutral-50 border border-neutral-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-neutral-900/10 focus:bg-white focus:border-neutral-900 transition-all font-medium text-neutral-800"
             >
               {packages.map((pkg) => (

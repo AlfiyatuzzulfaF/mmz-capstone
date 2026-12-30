@@ -53,6 +53,7 @@ export default function HomePage() {
 
   // State Modal Dialog
   const [isWalkinModalOpen, setIsWalkinModalOpen] = useState(false);
+  const [walkinDefaultPackageId, setWalkinDefaultPackageId] = useState<number | null>(null);
   const [rescheduleTarget, setRescheduleTarget] = useState<BookingListItem | null>(null);
   const [cancelTarget, setCancelTarget] = useState<BookingListItem | null>(null);
 
@@ -152,7 +153,8 @@ export default function HomePage() {
     setIsRefreshing(true);
   };
 
-  const handleOpenWalkin = () => {
+  const handleOpenWalkin = (packageId?: number) => {
+    setWalkinDefaultPackageId(typeof packageId === 'number' ? packageId : null);
     setIsWalkinModalOpen(true);
   };
 
@@ -238,14 +240,21 @@ export default function HomePage() {
     const previousBookings = [...bookings];
     const previousKpi = { ...kpi };
 
-    // Optimistic UI update
+    // Optimistic UI update (admin konfirmasi manual setelah cek mutasi m-banking)
     setBookings((prev) =>
       prev.map((item) => {
         if (item.idBooking !== idBooking) return item;
-        const nextPayment = updates.statusPembayaran ?? item.statusPembayaran;
+        let nextPayment = updates.statusPembayaran ?? item.statusPembayaran;
         let nextBooking = updates.statusBooking ?? item.statusBooking;
-        if (nextPayment === 'lunas' && nextBooking === 'menunggu_dp') {
-          nextBooking = 'terkonfirmasi';
+        if (
+          updates.statusPembayaran === 'belum_dibayar' &&
+          updates.statusBooking === undefined &&
+          nextBooking !== 'batal'
+        ) {
+          nextBooking = 'menunggu_dp';
+        }
+        if (nextBooking === 'selesai' && nextPayment === 'dp_diterima') {
+          nextPayment = 'lunas';
         }
         return {
           ...item,
@@ -421,19 +430,17 @@ export default function HomePage() {
 
       {activeTab === 'keuangan' && (
         <>
-          <GlobalFilterBar
-            filters={filters}
-            onFilterChange={handleFilterChange}
-            onRefresh={handleRefresh}
-            onOpenWalkinModal={handleOpenWalkin}
-            isRefreshing={isRefreshing}
-          />
+          <div className="no-print">
+            <GlobalFilterBar
+              filters={filters}
+              onFilterChange={handleFilterChange}
+              onRefresh={handleRefresh}
+              onOpenWalkinModal={() => handleOpenWalkin()}
+              isRefreshing={isRefreshing}
+            />
+          </div>
           <FinancialView
-            kpi={kpi}
-            topPackages={topPackages}
-            studioRatio={studioRatio}
             bookings={bookings}
-            isLoadingAnalytics={isLoadingAnalytics}
             onSettlePayment={handleSettlePayment}
           />
         </>
@@ -442,7 +449,11 @@ export default function HomePage() {
       {/* Modal Dialogs (Tersedia Global di Seluruh Tab) */}
       <WalkinModal
         isOpen={isWalkinModalOpen}
-        onClose={() => setIsWalkinModalOpen(false)}
+        defaultPackageId={walkinDefaultPackageId}
+        onClose={() => {
+          setIsWalkinModalOpen(false);
+          setWalkinDefaultPackageId(null);
+        }}
         onSuccess={handleWalkinSuccess}
       />
 
